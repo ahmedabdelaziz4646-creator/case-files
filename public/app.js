@@ -1,7 +1,13 @@
 /* Case Files: game engine. Shared state lives in the artifact db; live cursors, drags and pings go through a named room. */
 {
 'use strict';
-const CASES = window.CASES || [];
+const t = (...a) => window.CFI.t(...a);
+let CASES = [];
+function localize() { CASES = window.CF.CASES.map(c => window.CF.resolve(c, window.CFI.lang)); }
+localize();
+const tn = k => t('team_' + k);
+const dl = c => t('d' + c.level);
+const langBtn = () => `<button class="langbtn" data-act="lang" aria-label="${esc(t('langAria'))}" lang="${window.CFI.lang === 'ar' ? 'en' : 'ar'}">${t('langBtn')}</button>`;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,7 +17,7 @@ const LS = {
   set(k, v) { try { localStorage.setItem('cf:' + k, JSON.stringify(v)); } catch (e) { /* storage off */ } }
 };
 const rid = (n = 8, abc = 'abcdefghijkmnpqrstuvwxyz23456789') => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => abc[b % abc.length]).join('');
-const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+const norm = s => String(s).toLowerCase().replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660).replace(/[\u06f0-\u06f9]/g, d => d.charCodeAt(0) - 0x6f0).replace(/[^\p{L}\p{N}]/gu, '');
 const fmt = ms => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 const paras = t => String(t || '').split('\n\n').map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
 const HINT_COST = [20, 40, 80], MISS_COST = 10, WRONG_COST = 150, MISS_WAIT = 30000, LOCK_WAIT = 120000, FREEZE = 60000;
@@ -116,8 +122,8 @@ const B = {
 let readOnly = false;
 function dbErr(e) {
   console.warn('db', e);
-  if (e && e.code === 'quota_exceeded') toast('The game\'s storage is full. Delete old rooms from the home screen.');
-  else if (e && (e.code === 'revoked' || e.code === 'not_granted')) toast('Lost the connection to the shared game. Reload the page.');
+  if (e && e.code === 'quota_exceeded') toast(t('storageFull'));
+  else if (e && (e.code === 'revoked' || e.code === 'not_granted')) toast(t('lostConn'));
 }
 /* One write at a time per document; a newer value replaces a waiting one. */
 const wq = {};
@@ -133,7 +139,7 @@ async function flush(path) {
     const d = q.next; q.next = undefined;
     try { d === null ? await B.del(path) : await B.set(path, d); }
     catch (e) {
-      if (e && e.code === 'invalid_argument' && !readOnly && db) { readOnly = true; toast('You can look but not play: ask the owner to share this page with you as a Contributor.'); }
+      if (e && e.code === 'invalid_argument' && !readOnly && db) { readOnly = true; toast(t('readOnlyToast')); }
       else if (e && e.code === 'unavailable') { await new Promise(r => setTimeout(r, 400 + Math.random() * 600)); try { d === null ? await B.del(path) : await B.set(path, d); } catch (e2) { dbErr(e2); } }
       else dbErr(e);
     }
@@ -194,7 +200,7 @@ function winner() {
 }
 const playersOf = t => Object.values(S.players).filter(p => p.team === t).sort((a, b) => (a.at || 0) - (b.at || 0));
 const online = pid => S.peers.some(p => p.presence && p.presence.pid === pid);
-const pName = pid => (S.players[pid] && S.players[pid].name) || 'Someone';
+const pName = pid => (S.players[pid] && S.players[pid].name) || t('someone');
 const evTitle = id => { const c = cs(); if (!c) return ''; if (String(id).startsWith('s:')) { const s = c.suspects.find(x => 's:' + x.id === id); return s ? s.name : ''; } const e = c.evidence.find(x => x.id === id); return e ? e.title : ''; };
 const canAct = () => !isSpec() && !readOnly && S.room && S.room.status === 'playing' && !S.room.paused && !winner();
 
@@ -226,7 +232,7 @@ window.addEventListener('hashchange', () => { const m = /^#room-([A-Z0-9]{5})$/.
 /* ---------------- rooms ---------------- */
 function newCode() { return rid(5, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'); }
 function createRoom() {
-  if (readOnly) return toast('You need Contributor access to start a room.');
+  if (readOnly) return toast(t('needContrib'));
   const code = newCode();
   put('rooms/' + code, { code, caseId: S.pick.caseId, mode: S.pick.mode, status: 'lobby', host: S.me.id, created: now(), startedAt: 0, paused: 0, pausedTotal: 0 });
   put(`rooms/${code}/players/${S.me.id}`, { name: S.me.name, av: S.me.av, team: 'A', at: now() });
@@ -292,7 +298,7 @@ async function joinLive(code) {
     nroom = r; nroomCode = code;
     r.onPeers(ch => { S.peers = ch.peers.filter(p => p.kind === 'viewer'); renderPresence(); });
     r.on('drag', m => { if (m.sameTab || !m.data) return; const d = m.data; if (d.team === viewT() && S.tab === 'board') moveTransient(String(d.ref), +d.x, +d.y); });
-    r.on('ping', m => { if (m.sameTab || !m.data) return; const d = m.data; if (d.team !== viewT()) return; const t = evTitle(String(d.ref)); if (!t) return; toast(`${String(d.name || 'A teammate').slice(0, 24)} wants you to look at: ${t}`, { label: 'Open', fn: () => String(d.ref).startsWith('s:') ? (S.tab = 'talk', S.suspect = String(d.ref).slice(2), render()) : openEvidence(String(d.ref)) }); });
+    r.on('ping', m => { if (m.sameTab || !m.data) return; const d = m.data; if (d.team !== viewT()) return; const tt = evTitle(String(d.ref)); if (!tt) return; toast(t('wantsLook', String(d.name || t('teammate')).slice(0, 24), tt), { label: t('open'), fn: () => String(d.ref).startsWith('s:') ? (S.tab = 'talk', S.suspect = String(d.ref).slice(2), render()) : openEvidence(String(d.ref)) }); });
     pres({});
   } catch (e) { console.warn('room', e); }
 }
@@ -302,7 +308,7 @@ function pres(patch) {
 }
 let lastDrag = 0;
 function emitDrag(ref, x, y) { const t = now(); if (!nroom || t - lastDrag < 70) return; lastDrag = t; nroom.emit('drag', { team: viewT(), ref, x: +x.toFixed(2), y: +y.toFixed(2) }).catch(() => {}); }
-function ping(ref) { if (!nroom) return toast('Pinging needs the shared game connection.'); nroom.emit('ping', { team: viewT(), ref, name: S.me.name }).catch(() => {}); toast('Pinged your team.'); }
+function ping(ref) { if (!nroom) return toast(t('pingNeeds')); nroom.emit('ping', { team: viewT(), ref, name: S.me.name }).catch(() => {}); toast(t('pinged')); }
 
 /* ---------------- facts ---------------- */
 function addFact(id, data) {
@@ -321,14 +327,14 @@ function factToasts() {
     if (f.by === (S.me && S.me.id)) continue;
     const T = viewT(), c = cs(); if (!c) continue;
     if (f.team === T) {
-      if (f.k === 'solve') { const p = c.puzzles.find(x => x.id === f.ref); toast(`${pName(f.by)} solved "${p ? p.title : 'a puzzle'}"`); }
-      else if (f.k === 'win') toast('Your team cracked the case!');
-      else if (f.k === 'wrong') toast(`Wrong accusation. Your team is locked out for 2 minutes and loses ${WRONG_COST} points.`);
+      if (f.k === 'solve') { const p = c.puzzles.find(x => x.id === f.ref); toast(t('solvedX', pName(f.by), p ? p.title : t('aPuzzle'))); }
+      else if (f.k === 'win') toast(t('teamCracked'));
+      else if (f.k === 'wrong') toast(t('wrongLock', WRONG_COST));
     } else if (S.room.mode === 'versus' && f.team === rival(T)) {
-      if (f.k === 'power' && f.ref === 'freeze') toast(`${TEAMS[f.team].name} froze your hints for 60 seconds!`);
-      else if (f.k === 'power' && f.ref === 'steal') toast(`${TEAMS[f.team].name} stole one of your clues!`);
-      else if (f.k === 'solve') toast(`${TEAMS[f.team].name} solved a puzzle.`);
-      else if (f.k === 'wrong') toast(`${TEAMS[f.team].name} made a wrong accusation!`);
+      if (f.k === 'power' && f.ref === 'freeze') toast(t('rivalFroze', tn(f.team)));
+      else if (f.k === 'power' && f.ref === 'steal') toast(t('rivalStole', tn(f.team)));
+      else if (f.k === 'solve') toast(t('rivalSolved', tn(f.team)));
+      else if (f.k === 'wrong') toast(t('rivalWrong', tn(f.team)));
     }
   }
 }
@@ -381,19 +387,19 @@ function keep(el, fn) {
 function profileHTML() {
   const me = S.me || S.backup || { name: '', av: 0 };
   return `<section class="hero"><div class="hero-in">
-  <h1>Case Files</h1><p class="lede">A detective game for you and your friends. Read the evidence, question the suspects, crack the puzzles and name the culprit, together or in a race against another team.</p>
+  <div class="langrow">${langBtn()}</div><h1>${t('app')}</h1><p class="lede">${t('lede')}</p>
   <form class="card prof" data-form="profile">
-    <label for="nick">Your detective name</label>
-    <input id="nick" name="nick" maxlength="20" required autocomplete="off" placeholder="e.g. Inspector Sam" value="${esc(me.name)}">
-    <div class="lab">Pick a look</div>
-    <div class="avs">${AV.map((a, i) => `<button type="button" class="av ${i === (me.av | 0) ? 'on' : ''}" data-act="pick-av" data-i="${i}" aria-label="Look ${i + 1}">${face(a)}</button>`).join('')}</div>
-    <button class="btn big" type="submit">Continue</button>
+    <label for="nick">${t('nickLabel')}</label>
+    <input id="nick" name="nick" maxlength="20" required autocomplete="off" placeholder="${esc(t('nickPh'))}" value="${esc(me.name)}">
+    <div class="lab">${t('pickLook')}</div>
+    <div class="avs">${AV.map((a, i) => `<button type="button" class="av ${i === (me.av | 0) ? 'on' : ''}" data-act="pick-av" data-i="${i}" aria-label="${esc(t('lookN', i + 1))}">${face(a)}</button>`).join('')}</div>
+    <button class="btn big" type="submit">${t('cont')}</button>
   </form></div>${deskArt()}</section>`;
 }
 function deskArt() {
   return `<div class="desk-art" aria-hidden="true">
-    <div class="folder f1"><span>Case 0117</span><b>Café Lumen</b></div>
-    <div class="folder f2"><span>Case 0047</span><b>Blue Lantern</b></div>
+    <div class="folder f1"><span>${t('folder1')}</span><b>${t('folder1b')}</b></div>
+    <div class="folder f2"><span>${t('folder2')}</span><b>${t('folder2b')}</b></div>
     <div class="photo">${face({ skin: '#d9a57a', hair: '#2b1a12', hs: 1, coat: '#7b8590', acc: 'earrings' }, '#cfc6b4')}</div>
     <div class="printcard">${fprint(77, 'loop')}</div>
     <svg class="string" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M30 30 L70 55 L40 80" fill="none" stroke="#d8402f" stroke-width=".7" vector-effect="non-scaling-stroke"/></svg>
@@ -401,52 +407,52 @@ function deskArt() {
 }
 function homeHTML() {
   const live = CASES.filter(c => !c.soon);
-  return `<header class="hbar"><div class="logo">Case Files</div><button class="me-chip" data-act="edit-profile">${face(AV[S.me.av | 0])}<span>${esc(S.me.name)}</span></button></header>
-  ${S.local && S.ready ? `<div class="banner">Shared play isn't connected in this view, so rooms only exist in this browser. Open the page from its claude.ai link while signed in to play with friends.</div>` : ''}
-  ${readOnly ? `<div class="banner">You can look around, but to play you need Contributor access. Ask whoever shared this page to change your access.</div>` : ''}
+  return `<header class="hbar"><div class="logo">${t('app')}</div><div class="hbar-r">${langBtn()}<button class="me-chip" data-act="edit-profile">${face(AV[S.me.av | 0])}<span>${esc(S.me.name)}</span></button></div></header>
+  ${S.local && S.ready ? `<div class="banner">${t('bannerLocal')}</div>` : ''}
+  ${readOnly ? `<div class="banner">${t('bannerRO')}</div>` : ''}
   <section class="home">
     <div class="pickcase">
-      <h2>Pick a case</h2>
+      <h2>${t('pickCase')}</h2>
       <div class="cases">${CASES.map(c => caseCard(c)).join('')}</div>
     </div>
     <aside class="start">
       <div class="card">
-        <h3>Start a room</h3>
-        <div class="seg" role="group" aria-label="Mode">
-          <button data-act="pick-mode" data-m="coop" class="${S.pick.mode === 'coop' ? 'on' : ''}">One team</button>
-          <button data-act="pick-mode" data-m="versus" class="${S.pick.mode === 'versus' ? 'on' : ''}">Two teams race</button>
+        <h3>${t('startRoom')}</h3>
+        <div class="seg" role="group" aria-label="${t('mode')}">
+          <button data-act="pick-mode" data-m="coop" class="${S.pick.mode === 'coop' ? 'on' : ''}">${t('oneTeam')}</button>
+          <button data-act="pick-mode" data-m="versus" class="${S.pick.mode === 'versus' ? 'on' : ''}">${t('twoTeams')}</button>
         </div>
-        <p class="small">${S.pick.mode === 'coop' ? 'Everyone works the case together.' : 'Ravens and Foxes get the same case. First correct accusation wins. Solve puzzles to earn power-ups.'}</p>
-        <p class="small">Case: <b>${esc((live.find(c => c.id === S.pick.caseId) || live[0]).title)}</b></p>
-        <button class="btn big" data-act="create">Create room</button>
+        <p class="small">${S.pick.mode === 'coop' ? t('coopDesc') : t('versusDesc')}</p>
+        <p class="small">${t('caseColon')} <b>${esc((live.find(c => c.id === S.pick.caseId) || live[0]).title)}</b></p>
+        <button class="btn big" data-act="create">${t('createRoom')}</button>
       </div>
       <form class="card" data-form="join">
-        <h3>Join with a code</h3>
-        <div class="row"><input name="code" maxlength="5" placeholder="ABCDE" autocomplete="off" aria-label="Room code" class="code-in"><button class="btn" type="submit">Join</button></div>
+        <h3>${t('joinCode')}</h3>
+        <div class="row"><input name="code" maxlength="5" placeholder="ABCDE" autocomplete="off" aria-label="${t('roomCode')}" class="code-in"><button class="btn" type="submit">${t('join')}</button></div>
       </form>
-      <div class="card"><h3>Open rooms</h3><div id="roomlist"><p class="small">Loading…</p></div></div>
+      <div class="card"><h3>${t('openRooms')}</h3><div id="roomlist"><p class="small">${t('loading')}</p></div></div>
     </aside>
   </section>`;
 }
 function caseCard(c) {
   const on = S.pick.caseId === c.id;
   return `<button class="case ${c.soon ? 'soon' : ''} ${on ? 'on' : ''}" ${c.soon ? 'disabled' : `data-act="pick-case" data-id="${c.id}"`}>
-    <span class="tab">${esc(c.diff)}</span>
-    <span class="dots" aria-label="Difficulty ${c.level} of 3">${[1, 2, 3].map(i => `<i class="${i <= c.level ? 'f' : ''}"></i>`).join('')}</span>
+    <span class="tab">${esc(dl(c))}</span>
+    <span class="dots" aria-label="${t('diffOf', c.level)}">${[1, 2, 3].map(i => `<i class="${i <= c.level ? 'f' : ''}"></i>`).join('')}</span>
     <b>${esc(c.title)}</b><span class="era">${esc(c.era)} · ${esc(c.setting)}</span>
     <span class="blurb">${esc(c.blurb)}</span>
-    <span class="meta">${c.soon ? 'Coming in the next update' : `${c.evidence.length} pieces of evidence · ${c.puzzles.length} puzzles · ${esc(c.minutes)} min`}</span>
+    <span class="meta">${c.soon ? t('soon') : esc(t('caseMeta', c.evidence.length, c.puzzles.length, c.minutes))}</span>
   </button>`;
 }
 function renderHomeRooms() {
   const el = $('#roomlist'); if (!el) return;
   const list = S.rooms.filter(r => r && r.code && /^[A-Z0-9]{5}$/.test(r.code));
-  if (!list.length) { el.innerHTML = `<p class="small">No rooms yet. Create one and share its code.</p>`; return; }
-  el.innerHTML = list.slice(0, 8).map(r => { const c = CASES.find(x => x.id === r.caseId); const st = r.status === 'lobby' ? 'Waiting' : r.status === 'playing' ? (r.paused ? 'Paused' : 'In play') : 'Closed'; return `<button class="roomrow" data-act="open-room" data-code="${esc(r.code)}"><b>${esc(r.code)}</b><span>${esc(c ? c.title : 'Unknown case')}</span><em>${r.mode === 'versus' ? 'Race' : 'Co-op'} · ${st}</em></button>`; }).join('');
+  if (!list.length) { el.innerHTML = `<p class="small">${t('noRooms')}</p>`; return; }
+  el.innerHTML = list.slice(0, 8).map(r => { const c = CASES.find(x => x.id === r.caseId); const st = r.status === 'lobby' ? t('stWait') : r.status === 'playing' ? (r.paused ? t('stPaused') : t('stPlay')) : t('stClosed'); return `<button class="roomrow" data-act="open-room" data-code="${esc(r.code)}"><b>${esc(r.code)}</b><span>${esc(c ? c.title : t('unknownCase'))}</span><em>${r.mode === 'versus' ? t('race') : t('coop')} · ${st}</em></button>`; }).join('');
 }
 function loadingHTML() {
-  if (S.roomSeen && !S.room) return `<section class="center"><div class="card"><h2>Room ${esc(S.code)} not found</h2><p>Check the code with whoever invited you.</p><button class="btn" data-act="home">Back</button></div></section>`;
-  return `<section class="center"><div class="card"><h2>Opening room ${esc(S.code)}…</h2>${S.slow ? '<p>This is taking longer than usual. The shared game may be unreachable right now.</p>' : ''}<button class="btn ghost" data-act="home">Cancel</button></div></section>`;
+  if (S.roomSeen && !S.room) return `<section class="center"><div class="card"><h2>${esc(t('notFound', S.code))}</h2><p>${t('checkCode')}</p><button class="btn" data-act="home">${t('back')}</button></div></section>`;
+  return `<section class="center"><div class="card"><h2>${esc(t('opening', S.code))}</h2>${S.slow ? `<p>${t('slow')}</p>` : ''}<button class="btn ghost" data-act="home">${t('cancel')}</button></div></section>`;
 }
 
 /* ---------------- lobby ---------------- */
@@ -455,60 +461,60 @@ function lobbyHTML() {
   const teams = r.mode === 'versus' ? ['A', 'B', 'S'] : ['A', 'S'];
   const live = CASES.filter(x => !x.soon);
   const canStart = playersOf('A').length && (r.mode !== 'versus' || playersOf('B').length);
-  return `<header class="hbar"><div class="logo">Case Files</div><button class="btn ghost" data-act="home">Leave room</button></header>
+  return `<header class="hbar"><div class="logo">${t('app')}</div><div class="hbar-r">${langBtn()}<button class="btn ghost" data-act="home">${t('leaveRoom')}</button></div></header>
   <section class="lobby">
     <div class="lob-l">
-      <div class="codebox"><span>Room code</span><b>${esc(r.code)}</b><button class="btn ghost sm" data-act="copy-code">${window.CF_WEB ? 'Copy invite link' : 'Copy code'}</button></div>
-      <p class="small">${window.CF_WEB ? 'Send friends the invite link, or have them open this site and enter the code.' : 'Friends open this page, pick a name, then enter the code (or tap the room under "Open rooms").'}</p>
-      <div class="card case-sum"><span class="tab">${esc(c.diff)}</span><h2>${esc(c.title)}</h2><p class="era">${esc(c.era)} · ${esc(c.setting)} · about ${esc(c.minutes)} min</p><p>${esc(c.blurb)}</p>
+      <div class="codebox"><span>${t('roomCode')}</span><b>${esc(r.code)}</b><button class="btn ghost sm" data-act="copy-code">${window.CF_WEB ? t('copyLink') : t('copyCode')}</button></div>
+      <p class="small">${window.CF_WEB ? t('inviteWeb') : t('inviteArt')}</p>
+      <div class="card case-sum"><span class="tab">${esc(dl(c))}</span><h2>${esc(c.title)}</h2><p class="era">${esc(c.era)} · ${esc(c.setting)} · ${esc(t('aboutMin', c.minutes))}</p><p>${esc(c.blurb)}</p>
       ${host ? `<div class="hostctl">
-        <label>Case <select data-act-change="set-case">${live.map(x => `<option value="${x.id}" ${x.id === r.caseId ? 'selected' : ''}>${esc(x.title)} (${esc(x.diff)})</option>`).join('')}</select></label>
-        <div class="seg"><button data-act="set-mode" data-m="coop" class="${r.mode !== 'versus' ? 'on' : ''}">One team</button><button data-act="set-mode" data-m="versus" class="${r.mode === 'versus' ? 'on' : ''}">Two teams race</button></div>
-        <button class="btn big" data-act="start" ${canStart ? '' : 'disabled'}>Start the case</button>
-        ${canStart ? '' : `<p class="small">${r.mode === 'versus' ? 'Each team needs at least one detective.' : 'Someone needs to join the team.'}</p>`}
-      </div>` : `<p class="small">Waiting for ${esc(pName(r.host))} (host) to start.${hostHere ? '' : ' The host seems to be away.'}</p>${hostHere ? '' : '<button class="btn ghost" data-act="take-host">Take over as host</button>'}`}
+        <label>${t('caseLbl')} <select data-act-change="set-case">${live.map(x => `<option value="${x.id}" ${x.id === r.caseId ? 'selected' : ''}>${esc(x.title)} (${esc(dl(x))})</option>`).join('')}</select></label>
+        <div class="seg"><button data-act="set-mode" data-m="coop" class="${r.mode !== 'versus' ? 'on' : ''}">${t('oneTeam')}</button><button data-act="set-mode" data-m="versus" class="${r.mode === 'versus' ? 'on' : ''}">${t('twoTeams')}</button></div>
+        <button class="btn big" data-act="start" ${canStart ? '' : 'disabled'}>${t('startCase')}</button>
+        ${canStart ? '' : `<p class="small">${r.mode === 'versus' ? t('needEach') : t('needOne')}</p>`}
+      </div>` : `<p class="small">${esc(t('waitingHost', pName(r.host)))}${hostHere ? '' : t('hostAway')}</p>${hostHere ? '' : `<button class="btn ghost" data-act="take-host">${t('takeHost')}</button>`}`}
       </div>
     </div>
-    <div class="lob-teams">${teams.map(t => `<div class="teamcol t${t}"><h3><i style="background:${TEAMS[t].c}"></i>${r.mode === 'versus' || t === 'S' ? TEAMS[t].name : 'Detectives'}</h3>
-      <ul>${playersOf(t).map(p => `<li class="${online(p.id) || p.id === S.me.id ? '' : 'off'}">${face(AV[p.av | 0])}<span>${esc(p.name)}${p.id === S.me.id ? ' (you)' : ''}${p.id === r.host ? ' · host' : ''}</span></li>`).join('') || '<li class="empty">Nobody yet</li>'}</ul>
-      ${myTeam() !== t ? `<button class="btn ghost sm" data-act="team" data-t="${t}">${t === 'S' ? 'Watch instead' : 'Join'}</button>` : ''}
+    <div class="lob-teams">${teams.map(tm => `<div class="teamcol t${tm}"><h3><i style="background:${TEAMS[tm].c}"></i>${r.mode === 'versus' || tm === 'S' ? tn(tm) : t('detectives')}</h3>
+      <ul>${playersOf(tm).map(p => `<li class="${online(p.id) || p.id === S.me.id ? '' : 'off'}">${face(AV[p.av | 0])}<span>${esc(p.name)}${p.id === S.me.id ? t('you') : ''}${p.id === r.host ? t('hostTag') : ''}</span></li>`).join('') || `<li class="empty">${t('nobody')}</li>`}</ul>
+      ${myTeam() !== tm ? `<button class="btn ghost sm" data-act="team" data-t="${tm}">${tm === 'S' ? t('watchInstead') : t('join')}</button>` : ''}
     </div>`).join('')}</div>
   </section>`;
 }
 
 /* ---------------- game ---------------- */
-const TABS = [['evidence', 'Evidence'], ['board', 'Board'], ['talk', 'Interrogation'], ['puzzles', 'Puzzles'], ['accuse', 'Accuse']];
+const TABS = ['evidence', 'board', 'talk', 'puzzles', 'accuse'];
 function gameHTML() {
   return `<header class="top" id="top"></header>
   <nav class="tabs scroll" id="tabs"></nav>
   <div class="game"><main id="pane"></main><aside id="side">
     <section class="sbox" id="team"></section>
-    <section class="sbox" id="feedbox"><h4>Case log</h4><ol id="feed"></ol></section>
-    <section class="sbox chat"><h4>Team chat</h4><ol id="chat"></ol><form data-form="chat" class="row"><input name="t" maxlength="300" placeholder="Message your team" autocomplete="off" data-keep="chat" aria-label="Chat message"><button class="btn sm" type="submit">Send</button></form></section>
-    <section class="sbox"><h4>Shared notebook</h4><textarea id="notes" data-keep="notes" placeholder="Theories, timelines, questions… everyone on your team sees this." aria-label="Shared notebook"></textarea><div class="small" id="notesby"></div></section>
+    <section class="sbox" id="feedbox"><h4>${t('caseLog')}</h4><ol id="feed"></ol></section>
+    <section class="sbox chat"><h4>${t('teamChat')}</h4><ol id="chat"></ol><form data-form="chat" class="row"><input name="t" maxlength="300" placeholder="${esc(t('msgPh'))}" autocomplete="off" data-keep="chat" aria-label="${esc(t('chatMsg'))}"><button class="btn sm" type="submit">${t('send')}</button></form></section>
+    <section class="sbox"><h4>${t('notebook')}</h4><textarea id="notes" data-keep="notes" placeholder="${esc(t('notebookPh'))}" aria-label="${esc(t('notebook'))}"></textarea><div class="small" id="notesby"></div></section>
   </aside></div>
-  <div class="paused" id="pausedov" hidden><div class="card"><h2>Case paused</h2><p>The host paused the clock. Everything is saved: you can close the page and come back to this room later.</p><button class="btn" data-act="pause" id="resumebtn">Resume</button></div></div>`;
+  <div class="paused" id="pausedov" hidden><div class="card"><h2>${t('paused')}</h2><p>${t('pausedTxt')}</p><button class="btn" data-act="pause" id="resumebtn">${t('resume')}</button></div></div>`;
 }
 function renderTop() {
   const c = cs(), r = S.room, T = viewT(), ts = TS(T), host = r.host === S.me.id;
   const vs = r.mode === 'versus';
   const ri = vs ? TS(rival(T)) : null;
-  $('#top').innerHTML = `<div class="logo sm">Case Files</div>
-    <div class="ctitle"><b>${esc(c.title)}</b><span>${esc(c.diff)} · Room ${esc(r.code)}${vs ? ' · Race' : ''}</span></div>
-    <div class="stat"><span>Time</span><b id="clock">${fmt(ts.time)}</b></div>
-    <div class="stat"><span>Score</span><b id="score">${ts.score}</b></div>
+  $('#top').innerHTML = `<div class="logo sm">${t('app')}</div>
+    <div class="ctitle"><b>${esc(c.title)}</b><span>${esc(dl(c))} · ${esc(t('roomN', r.code))}${vs ? t('raceTag') : ''}</span></div>
+    <div class="stat"><span>${t('time')}</span><b id="clock">${fmt(ts.time)}</b></div>
+    <div class="stat"><span>${t('score')}</span><b id="score">${ts.score}</b></div>
     <div class="progs">
-      ${progRow(vs ? TEAMS[T].name : 'Progress', ts.prog, TEAMS[T].c, true)}
-      ${vs ? progRow(TEAMS[rival(T)].name, ri.prog, TEAMS[rival(T)].c, false) : ''}
+      ${progRow(vs ? tn(T) : t('progress'), ts.prog, TEAMS[T].c, true)}
+      ${vs ? progRow(tn(rival(T)), ri.prog, TEAMS[rival(T)].c, false) : ''}
     </div>
-    ${vs && !isSpec() ? `<div class="powers"><span>Power-ups <b>${ts.avail}</b></span>
-      <button class="btn sm" data-act="power" data-k="freeze" ${ts.avail && canAct() ? '' : 'disabled'} title="Stop the other team from opening hints for 60 seconds">Freeze their hints</button>
-      <button class="btn sm" data-act="power" data-k="steal" ${ts.avail && canAct() && stealable(T) ? '' : 'disabled'} title="Get one piece of evidence the other team has found and you haven't">Steal a clue</button></div>` : ''}
-    ${isSpec() ? `<div class="seg watch">${(vs ? ['A', 'B'] : ['A']).map(t => `<button data-act="watch" data-t="${t}" class="${T === t ? 'on' : ''}">Watch ${vs ? TEAMS[t].name : 'the team'}</button>`).join('')}<button data-act="team" data-t="${T}">Join this team</button></div>` : ''}
-    <div class="topbtns">${host ? `<button class="btn ghost sm" data-act="pause">${r.paused ? 'Resume' : 'Pause'}</button>` : ''}<button class="btn ghost sm" data-act="home">Leave</button></div>`;
+    ${vs && !isSpec() ? `<div class="powers"><span>${t('powerups')} <b>${ts.avail}</b></span>
+      <button class="btn sm" data-act="power" data-k="freeze" ${ts.avail && canAct() ? '' : 'disabled'} title="${esc(t('freezeT'))}">${t('freeze')}</button>
+      <button class="btn sm" data-act="power" data-k="steal" ${ts.avail && canAct() && stealable(T) ? '' : 'disabled'} title="${esc(t('stealT'))}">${t('steal')}</button></div>` : ''}
+    ${isSpec() ? `<div class="seg watch">${(vs ? ['A', 'B'] : ['A']).map(tm => `<button data-act="watch" data-t="${tm}" class="${T === tm ? 'on' : ''}">${esc(t('watchX', vs ? tn(tm) : t('theTeam')))}</button>`).join('')}<button data-act="team" data-t="${T}">${t('joinThis')}</button></div>` : ''}
+    <div class="topbtns">${langBtn()}${host ? `<button class="btn ghost sm" data-act="pause">${r.paused ? t('resume') : t('pause')}</button>` : ''}<button class="btn ghost sm" data-act="home">${t('leave')}</button></div>`;
   const pend = Object.fromEntries(cs().puzzles.map(p => [p.id, 1]));
   const openPz = c.puzzles.filter(p => !ts.done.has(p.id) && p.need.every(ts.have)).length;
-  $('#tabs').innerHTML = TABS.map(([k, l]) => `<button data-act="tab" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}${k === 'evidence' ? ` <em>${ts.ev.size}/${c.evidence.length}</em>` : k === 'puzzles' && openPz ? ` <em class="hot">${openPz}</em>` : ''}</button>`).join('') + (isSpec() ? `<span class="specnote">Spectating</span>` : '');
+  $('#tabs').innerHTML = TABS.map(k => `<button data-act="tab" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${t('tab_' + k)}${k === 'evidence' ? ` <em>${ts.ev.size}/${c.evidence.length}</em>` : k === 'puzzles' && openPz ? ` <em class="hot">${openPz}</em>` : ''}</button>`).join('') + (isSpec() ? `<span class="specnote">${t('spectating')}</span>` : '');
   void pend;
   const ov = $('#pausedov'); ov.hidden = !r.paused; const rb = $('#resumebtn'); if (rb) rb.hidden = !host;
 }
@@ -531,7 +537,7 @@ function renderPane(parts) {
 }
 
 /* Evidence tab */
-const TYPE_LABEL = { doc: 'Document', receipt: 'Receipt', news: 'Newspaper', plan: 'Floor plan', cctv: 'Video', table: 'Records', prints: 'Fingerprints', phone: 'Phone' };
+const TL = ty => t('ty_' + ty);
 function typeIcon(t) {
   const d = {
     doc: '<path d="M6 3h9l4 4v14H6z M15 3v4h4" /><path d="M9 11h7M9 14h7M9 17h5"/>',
@@ -548,9 +554,9 @@ function typeIcon(t) {
 const LOCK = '<svg viewBox="0 0 24 24" class="ico" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="10" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 function sourceOf(e) {
   const c = cs(); if (!e.by) return '';
-  const p = c.puzzles.find(x => x.id === e.by); if (p) return `Solve "${p.title}"`;
-  for (const [sid, qs] of Object.entries(c.questions)) if (qs.some(q => q.id === e.by)) { const s = c.suspects.find(x => x.id === sid); return `Something ${s ? s.name.split(' ')[0] : 'a suspect'} could show you`; }
-  return 'Keep investigating';
+  const p = c.puzzles.find(x => x.id === e.by); if (p) return t('srcSolve', p.title);
+  for (const [sid, qs] of Object.entries(c.questions)) if (qs.some(q => q.id === e.by)) { const s = c.suspects.find(x => x.id === sid); return t('srcShow', s ? s.name.split(' ')[0] : t('aSuspect')); }
+  return t('keepGoing');
 }
 function evidenceHTML() {
   const c = cs(), ts = TS(viewT());
@@ -558,8 +564,8 @@ function evidenceHTML() {
   return `<div class="brief paper"><h2>${esc(c.title)}</h2><p class="era">${esc(c.era)} · ${esc(c.setting)}</p>${paras(c.brief)}</div>
   <div class="evgrid">${c.evidence.map(e => {
     const ok = ts.ev.has(e.id), vw = viewers(e.id);
-    return ok ? `<button class="evc t-${e.type}" data-act="ev" data-id="${e.id}"><span class="tab">${typeIcon(e.type)}${TYPE_LABEL[e.type]}</span><b>${esc(e.title)}</b>${vw.length ? `<span class="vw">${vw.slice(0, 4).map(p => `<i title="${esc(String(p.presence.name || ''))}">${face(AV[p.presence.av | 0])}</i>`).join('')}</span>` : ''}${pinnedBy(e.id) ? '<span class="pinned">On board</span>' : ''}</button>`
-      : `<div class="evc locked"><span class="tab">${LOCK}Locked</span><b>${TYPE_LABEL[e.type]}</b><span class="src">${esc(sourceOf(e))}</span></div>`;
+    return ok ? `<button class="evc t-${e.type}" data-act="ev" data-id="${e.id}"><span class="tab">${typeIcon(e.type)}${TL(e.type)}</span><b>${esc(e.title)}</b>${vw.length ? `<span class="vw">${vw.slice(0, 4).map(p => `<i title="${esc(String(p.presence.name || ''))}">${face(AV[p.presence.av | 0])}</i>`).join('')}</span>` : ''}${pinnedBy(e.id) ? `<span class="pinned">${t('onBoard')}</span>` : ''}</button>`
+      : `<div class="evc locked"><span class="tab">${LOCK}${t('locked')}</span><b>${TL(e.type)}</b><span class="src">${esc(sourceOf(e))}</span></div>`;
   }).join('')}</div>`;
 }
 const pinnedBy = ref => !!S.pins[viewT() + '~' + ref];
@@ -570,8 +576,8 @@ function openEvidence(id) {
   S.view = id; pres({ ev: id });
   const v = $('#viewer');
   v.innerHTML = `<div class="vbox" role="dialog" aria-modal="true" aria-label="${esc(e.title)}">
-    <header><span class="tab">${typeIcon(e.type)}${TYPE_LABEL[e.type]}</span><h2>${esc(e.title)}</h2>
-      <div class="vact"><button class="btn ghost sm" data-act="pin" data-ref="${e.id}" ${canAct() ? '' : 'disabled'}>${pinnedBy(e.id) ? 'Remove from board' : 'Pin to board'}</button><button class="btn ghost sm" data-act="ping" data-ref="${e.id}" ${isSpec() ? 'disabled' : ''}>Ping team</button><button class="btn sm" data-act="close-viewer" aria-label="Close">Close</button></div></header>
+    <header><span class="tab">${typeIcon(e.type)}${TL(e.type)}</span><h2>${esc(e.title)}</h2>
+      <div class="vact"><button class="btn ghost sm" data-act="pin" data-ref="${e.id}" ${canAct() ? '' : 'disabled'}>${pinnedBy(e.id) ? t('unpin') : t('pin')}</button><button class="btn ghost sm" data-act="ping" data-ref="${e.id}" ${isSpec() ? 'disabled' : ''}>${t('pingTeam')}</button><button class="btn sm" data-act="close-viewer" aria-label="${t('close')}">${t('close')}</button></div></header>
     <div class="vbody">${evHTML(e)}</div></div>`;
   v.hidden = false;
   if (e.type === 'cctv') mountCCTV($('.cctvhost', v), e.scene);
@@ -590,7 +596,7 @@ function evHTML(e) {
   if (e.type === 'table') return `<div class="paper tbl"><div class="cap">${esc(e.caption)}</div><div class="scroll"><table><thead><tr>${e.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${e.rows.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}</div>`;
   if (e.type === 'phone') return `<div class="phone"><div class="ph-top"><b>${esc(e.contact)}</b><span>${esc(e.owner)}</span></div><div class="ph-msgs">${e.msgs.map(m => `<div class="bub ${m[1] === 'me' ? 'me' : ''}"><span>${esc(m[0])}</span>${esc(m[2])}</div>`).join('')}</div></div>`;
   if (e.type === 'plan') return `<div class="paper plan"><svg viewBox="0 0 100 64" class="plansvg" role="img" aria-label="${esc(e.title)}">${e.rooms.map(r => `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" class="rm"/><text x="${r[0] + 1.5}" y="${r[1] + 4}" class="rl">${esc(r[4])}</text>`).join('')}${e.items.map(i => `<g class="${i[3] ? 'mk' : 'it'}"><circle cx="${i[0]}" cy="${i[1]}" r="1.3"/><text x="${i[0] + 2}" y="${i[1] + 1}">${esc(i[2])}</text></g>`).join('')}</svg>${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}</div>`;
-  if (e.type === 'prints') return `<div class="paper prints"><div class="found"><div class="fpcard big">${fprint(e.found.seed, e.found.type, { crop: true, rot: e.found.rot })}</div><p><b>Found print.</b> ${esc(e.found.label)}</p></div><div class="refs">${e.refs.map(r => `<figure class="fpcard">${fprint(r.seed, r.type)}<figcaption>${esc(r.name)}<span>right index</span></figcaption></figure>`).join('')}</div>${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}</div>`;
+  if (e.type === 'prints') return `<div class="paper prints"><div class="found"><div class="fpcard big">${fprint(e.found.seed, e.found.type, { crop: true, rot: e.found.rot })}</div><p><b>${t('foundPrint')}</b> ${esc(e.found.label)}</p></div><div class="refs">${e.refs.map(r => `<figure class="fpcard">${fprint(r.seed, r.type)}<figcaption>${esc(r.name)}<span>${t('rightIndex')}</span></figcaption></figure>`).join('')}</div>${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}</div>`;
   if (e.type === 'cctv') return `<div class="cctvhost"></div>`;
   return '';
 }
@@ -633,35 +639,35 @@ function figure(a, x, y, moving, t) {
   return s + '</g>';
 }
 function mountCCTV(host, sc) {
-  let t = 0, playing = false, speed = 60, last = 0, raf = 0;
+  let pt = 0, playing = false, speed = 60, last = 0, raf = 0;
   const reel = sc.style === 'reel';
   host.innerHTML = `<div class="cctv ${reel ? 'reel' : ''}"><svg viewBox="0 0 160 90" class="cv" role="img" aria-label="${esc(sc.cam)}"></svg>
     <div class="osd tl">${esc(sc.cam)}</div>${reel ? '' : '<div class="osd tr"><i class="rec"></i>REC</div>'}<div class="osd bl" data-clock></div><div class="scan"></div></div>
-    <div class="cctl"><button class="btn sm" data-p>Play</button><input type="range" min="0" max="${sc.dur}" step="1" value="0" aria-label="Scrub through the footage" data-s>
+    <div class="cctl"><button class="btn sm" data-p>${t('play')}</button><input type="range" min="0" max="${sc.dur}" step="1" value="0" aria-label="${esc(t('scrub'))}" data-s>
     <div class="seg spd">${[[15, '¼×'], [60, '1×'], [240, '4×']].map(([v, l]) => `<button data-v="${v}" class="${v === speed ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <div class="marks"><span>Motion detected at</span>${sc.marks.slice().sort((a, b) => a - b).map(m => `<button class="btn ghost sm" data-t="${m}">${clockAt(sc.start, m).slice(0, 5)}</button>`).join('')}<button class="btn ghost sm" data-step="-1" aria-label="Back one second">−1 s</button><button class="btn ghost sm" data-step="1" aria-label="Forward one second">+1 s</button></div>
-    <p class="small">${esc(sc.note)} One second of playback at 1× is one minute of footage.</p>`;
+    <div class="marks"><span>${t('motionAt')}</span>${sc.marks.slice().sort((a, b) => a - b).map(m => `<button class="btn ghost sm" data-pt="${m}">${clockAt(sc.start, m).slice(0, 5)}</button>`).join('')}<button class="btn ghost sm" data-step="-1" aria-label="${t('back1')}">${t('m1s')}</button><button class="btn ghost sm" data-step="1" aria-label="${t('fwd1')}">${t('p1s')}</button></div>
+    <p class="small">${esc(sc.note)} ${t('perMin')}</p>`;
   const svg = $('svg', host), clk = $('[data-clock]', host), rng_ = $('[data-s]', host), pb = $('[data-p]', host);
   const bg = sc.bg.map(el => shapeEl(el)).join(''), fg = (sc.fg || []).map(el => shapeEl(el)).join('');
   let frame = 0;
   const draw = () => {
     frame++;
     let s = bg;
-    if (sc.clock) { const [cx, cy, r] = sc.clock; const ct = clockAt(sc.start, t).split(':').map(Number); const ma = (ct[1] + ct[2] / 60) / 60 * 6.283, ha = ((ct[0] % 12) + ct[1] / 60) / 12 * 6.283; s += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#e8dcc0" stroke="#2a201b" stroke-width=".8"/>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => `<circle cx="${cx + Math.sin(i / 12 * 6.283) * r * .82}" cy="${cy - Math.cos(i / 12 * 6.283) * r * .82}" r=".35" fill="#2a201b"/>`).join('')}<line x1="${cx}" y1="${cy}" x2="${cx + Math.sin(ha) * r * .5}" y2="${cy - Math.cos(ha) * r * .5}" stroke="#2a201b" stroke-width=".9"/><line x1="${cx}" y1="${cy}" x2="${cx + Math.sin(ma) * r * .8}" y2="${cy - Math.cos(ma) * r * .8}" stroke="#2a201b" stroke-width=".5"/>`; }
-    for (const a of sc.actors) { const p = posAt(a.p, t); if (!p) continue; const q = posAt(a.p, t - 1) || p; s += figure(a, p[0], p[1], Math.abs(q[0] - p[0]) > .05, t); }
+    if (sc.clock) { const [cx, cy, r] = sc.clock; const ct = clockAt(sc.start, pt).split(':').map(Number); const ma = (ct[1] + ct[2] / 60) / 60 * 6.283, ha = ((ct[0] % 12) + ct[1] / 60) / 12 * 6.283; s += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#e8dcc0" stroke="#2a201b" stroke-width=".8"/>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => `<circle cx="${cx + Math.sin(i / 12 * 6.283) * r * .82}" cy="${cy - Math.cos(i / 12 * 6.283) * r * .82}" r=".35" fill="#2a201b"/>`).join('')}<line x1="${cx}" y1="${cy}" x2="${cx + Math.sin(ha) * r * .5}" y2="${cy - Math.cos(ha) * r * .5}" stroke="#2a201b" stroke-width=".9"/><line x1="${cx}" y1="${cy}" x2="${cx + Math.sin(ma) * r * .8}" y2="${cy - Math.cos(ma) * r * .8}" stroke="#2a201b" stroke-width=".5"/>`; }
+    for (const a of sc.actors) { const p = posAt(a.p, pt); if (!p) continue; const q = posAt(a.p, pt - 1) || p; s += figure(a, p[0], p[1], Math.abs(q[0] - p[0]) > .05, pt); }
     s += fg;
     if (sc.rain) for (let i = 0; i < 46; i++) { const x = (i * 37.3 + frame * 1.7) % 175 - 10, y = (i * 53.7 + frame * 3.1) % 95 - 5; s += `<line x1="${x}" y1="${y}" x2="${x - 1.2}" y2="${y + 4}" stroke="#a9b6bf" stroke-width=".25" opacity=".5"/>`; }
     svg.innerHTML = s;
-    clk.textContent = reel ? 'Wall clock ' + clockAt(sc.start, t).slice(0, 5) : sc.date + '  ' + clockAt(sc.start, t);
-    rng_.value = Math.floor(t);
+    clk.textContent = reel ? t('wallClock') + ' ' + clockAt(sc.start, pt).slice(0, 5) : sc.date + '  ' + clockAt(sc.start, pt);
+    rng_.value = Math.floor(pt);
   };
-  const loop = ts => { if (!playing) return; const dt = last ? (ts - last) / 1000 : 0; last = ts; t = Math.min(sc.dur, t + dt * speed); if (t >= sc.dur) { playing = false; pb.textContent = 'Play'; } draw(); raf = requestAnimationFrame(loop); };
-  const setPlay = on => { playing = on; pb.textContent = on ? 'Pause' : 'Play'; last = 0; cancelAnimationFrame(raf); if (on) { if (t >= sc.dur) t = 0; raf = requestAnimationFrame(loop); } };
+  const loop = ts => { if (!playing) return; const dt = last ? (ts - last) / 1000 : 0; last = ts; pt = Math.min(sc.dur, pt + dt * speed); if (pt >= sc.dur) { playing = false; pb.textContent = t('play'); } draw(); raf = requestAnimationFrame(loop); };
+  const setPlay = on => { playing = on; pb.textContent = on ? t('pause') : t('play'); last = 0; cancelAnimationFrame(raf); if (on) { if (pt >= sc.dur) pt = 0; raf = requestAnimationFrame(loop); } };
   pb.onclick = () => setPlay(!playing);
-  rng_.oninput = () => { t = +rng_.value; draw(); };
+  rng_.oninput = () => { pt = +rng_.value; draw(); };
   $$('.spd button', host).forEach(b => b.onclick = () => { speed = +b.dataset.v; $$('.spd button', host).forEach(x => x.classList.toggle('on', x === b)); });
-  $$('[data-t]', host).forEach(b => b.onclick = () => { t = Math.max(0, +b.dataset.t - 20); setPlay(false); draw(); });
-  $$('[data-step]', host).forEach(b => b.onclick = () => { setPlay(false); t = Math.max(0, Math.min(sc.dur, t + +b.dataset.step)); draw(); });
+  $$('[data-pt]', host).forEach(b => b.onclick = () => { pt = Math.max(0, +b.dataset.pt - 20); setPlay(false); draw(); });
+  $$('[data-step]', host).forEach(b => b.onclick = () => { setPlay(false); pt = Math.max(0, Math.min(sc.dur, pt + +b.dataset.step)); draw(); });
   const idle = setInterval(() => { if (!playing && sc.rain) draw(); }, 120);
   draw();
   cctvStop = () => { playing = false; cancelAnimationFrame(raf); clearInterval(idle); };
@@ -669,24 +675,24 @@ function mountCCTV(host, sc) {
 
 /* Board */
 function boardShell() {
-  return `<div class="bwrap"><div class="btools"><button class="btn sm ${S.strMode ? 'on' : ''}" data-act="str-mode" id="strbtn" ${canAct() ? '' : 'disabled'}>${S.strMode ? 'Done with string' : 'Red string'}</button><span class="small" id="bhint"></span></div>
+  return `<div class="bwrap"><div class="btools"><button class="btn sm ${S.strMode ? 'on' : ''}" data-act="str-mode" id="strbtn" ${canAct() ? '' : 'disabled'}>${S.strMode ? t('strDone') : t('str')}</button><span class="small" id="bhint"></span></div>
   <div class="board" id="board"><svg class="strings" id="strings" viewBox="0 0 100 100" preserveAspectRatio="none"></svg><div id="pins"></div><div id="cursors"></div></div>
-  <div class="tray"><h4>Add to the board</h4><div id="tray"></div></div></div>`;
+  <div class="tray"><h4>${t('addBoard')}</h4><div id="tray"></div></div></div>`;
 }
 function boardPins() { const T = viewT(); return Object.values(S.pins).filter(p => p.team === T); }
 function pinRef(p) { return String(p.ref); }
 function renderBoard() {
   const T = viewT(), c = cs(), ts = TS(T);
   const pins = boardPins().filter(p => ts.ev.has(pinRef(p)) || pinRef(p).startsWith('s:'));
-  $('#bhint').textContent = S.strMode ? (S.strA ? `Now click a second item to tie it to "${evTitle(S.strA)}". Click a string's two ends again to remove it.` : 'Click two items to tie them together with red string.') : 'Drag items around. Your team sees every move live. Double-click an item to open it.';
-  $('#strbtn').className = 'btn sm ' + (S.strMode ? 'on' : ''); $('#strbtn').textContent = S.strMode ? 'Done with string' : 'Red string';
+  $('#bhint').textContent = S.strMode ? (S.strA ? t('strNext', evTitle(S.strA)) : t('strFirst')) : t('boardHelp');
+  $('#strbtn').className = 'btn sm ' + (S.strMode ? 'on' : ''); $('#strbtn').textContent = S.strMode ? t('strDone') : t('str');
   $('#pins').innerHTML = pins.map(p => { const ref = pinRef(p), sus = ref.startsWith('s:') && c.suspects.find(s => 's:' + s.id === ref), e = !sus && c.evidence.find(x => x.id === ref);
     if (!sus && !e) return '';
-    return `<div class="pin ${sus ? 'sus' : 't-' + e.type} ${S.strA === ref ? 'sel' : ''}" data-ref="${esc(ref)}" style="left:${+p.x}%;top:${+p.y}%"><i class="tack"></i>${sus ? face(sus.look, '#cfc6b4') : `<span class="pt">${typeIcon(e.type)}</span>`}<b>${esc(sus ? sus.name : e.title)}</b>${canAct() ? `<button class="x" data-act="unpin" data-ref="${esc(ref)}" aria-label="Remove from board">×</button>` : ''}</div>`; }).join('');
+    return `<div class="pin ${sus ? 'sus' : 't-' + e.type} ${S.strA === ref ? 'sel' : ''}" data-ref="${esc(ref)}" style="left:${+p.x}%;top:${+p.y}%"><i class="tack"></i>${sus ? face(sus.look, '#cfc6b4') : `<span class="pt">${typeIcon(e.type)}</span>`}<b>${esc(sus ? sus.name : e.title)}</b>${canAct() ? `<button class="x" data-act="unpin" data-ref="${esc(ref)}" aria-label="${esc(t('unpin'))}">×</button>` : ''}</div>`; }).join('');
   drawStrings();
   const pinned = new Set(pins.map(pinRef));
-  const items = c.suspects.map(s => ['s:' + s.id, s.name, 'Suspect']).concat(c.evidence.filter(e => ts.ev.has(e.id)).map(e => [e.id, e.title, TYPE_LABEL[e.type]])).filter(i => !pinned.has(i[0]));
-  $('#tray').innerHTML = items.length ? items.map(i => `<button class="trayi" data-act="pin" data-ref="${esc(i[0])}" ${canAct() ? '' : 'disabled'}><span>${esc(i[2])}</span>${esc(i[1])}</button>`).join('') : '<p class="small">Everything you have is on the board.</p>';
+  const items = c.suspects.map(s => ['s:' + s.id, s.name, t('suspect')]).concat(c.evidence.filter(e => ts.ev.has(e.id)).map(e => [e.id, e.title, TL(e.type)])).filter(i => !pinned.has(i[0]));
+  $('#tray').innerHTML = items.length ? items.map(i => `<button class="trayi" data-act="pin" data-ref="${esc(i[0])}" ${canAct() ? '' : 'disabled'}><span>${esc(i[2])}</span>${esc(i[1])}</button>`).join('') : `<p class="small">${t('allOnBoard')}</p>`;
   renderCursors();
 }
 function pinPos(ref) { const el = $(`.pin[data-ref="${CSS.escape(ref)}"]`); if (el) return [parseFloat(el.style.left), parseFloat(el.style.top)]; return null; }
@@ -752,97 +758,97 @@ function talkHTML() {
   const askedBy = id => { const f = ts.fs.find(x => x.k === 'ask' && x.ref === id); return f ? pName(f.by) : ''; };
   return `<div class="talk"><div class="suslist">${c.suspects.map(x => { const q = c.questions[x.id] || []; const n = q.filter(y => !ts.done.has(y.id) && (y.need || []).every(ts.have)).length; return `<button class="sus ${x.id === s.id ? 'on' : ''}" data-act="suspect" data-id="${x.id}">${face(x.look, '#cfc6b4')}<span><b>${esc(x.name)}</b><em>${esc(x.role)}</em></span>${n ? `<i class="badge">${n}</i>` : ''}</button>`; }).join('')}</div>
   <div class="room">
-    <div class="susbig">${face(s.look, '#cfc6b4')}<div><h2>${esc(s.name)}</h2><p class="era">${s.age} · ${esc(s.role)}</p><p>${esc(s.desc)}</p><button class="btn ghost sm" data-act="${pinnedBy('s:' + s.id) ? 'pin' : 'pin'}" data-ref="s:${s.id}" ${canAct() ? '' : 'disabled'}>${pinnedBy('s:' + s.id) ? 'Remove from board' : 'Pin to board'}</button> <button class="btn ghost sm" data-act="ping" data-ref="s:${s.id}" ${isSpec() ? 'disabled' : ''}>Ping team</button></div></div>
-    <div class="transcript">${asked.length ? asked.map(q => `<div class="qa"><div class="q">${esc(q.q)}<span>asked by ${esc(askedBy(q.id))}</span></div><div class="a">${esc(q.a)}</div>${unlockNote(q.id)}</div>`).join('') : '<p class="small">No questions asked yet. Pick one below.</p>'}</div>
+    <div class="susbig">${face(s.look, '#cfc6b4')}<div><h2>${esc(s.name)}</h2><p class="era">${s.age} · ${esc(s.role)}</p><p>${esc(s.desc)}</p><button class="btn ghost sm" data-act="${pinnedBy('s:' + s.id) ? 'pin' : 'pin'}" data-ref="s:${s.id}" ${canAct() ? '' : 'disabled'}>${pinnedBy('s:' + s.id) ? t('unpin') : t('pin')}</button> <button class="btn ghost sm" data-act="ping" data-ref="s:${s.id}" ${isSpec() ? 'disabled' : ''}>${t('pingTeam')}</button></div></div>
+    <div class="transcript">${asked.length ? asked.map(q => `<div class="qa"><div class="q">${esc(q.q)}<span>${esc(t('askedBy', askedBy(q.id)))}</span></div><div class="a">${esc(q.a)}</div>${unlockNote(q.id)}</div>`).join('') : `<p class="small">${t('noQs')}</p>`}</div>
     <div class="asks">${open.map(q => `<button class="btn ask" data-act="ask" data-q="${q.id}" ${canAct() ? '' : 'disabled'}>${esc(q.q)}</button>`).join('')}
-    ${locked.length ? `<p class="small locknote">${LOCK} ${locked.length} more question${locked.length > 1 ? 's' : ''} will open when you find the right evidence.</p>` : ''}</div>
+    ${locked.length ? `<p class="small locknote">${LOCK} ${esc(t('moreQs', locked.length))}</p>` : ''}</div>
   </div></div>`;
 }
-function unlockNote(id) { const c = cs(); const es = c.evidence.filter(e => e.by === id); return es.length ? `<div class="gave">New evidence: ${es.map(e => `<button class="lnk" data-act="ev" data-id="${e.id}">${esc(e.title)}</button>`).join(', ')}</div>` : ''; }
+function unlockNote(id) { const c = cs(); const es = c.evidence.filter(e => e.by === id); return es.length ? `<div class="gave">${t('newEv')}${es.map(e => `<button class="lnk" data-act="ev" data-id="${e.id}">${esc(e.title)}</button>`).join(', ')}</div>` : ''; }
 function ask(qid) {
   if (!canAct()) return; const T = viewT();
   addFact(`${T}~ask~${qid}`, { k: 'ask', ref: qid });
   const c = cs(); const es = c.evidence.filter(e => e.by === qid);
-  if (es.length) toast(`New evidence: ${es.map(e => e.title).join(', ')}`);
+  if (es.length) toast(t('newEv') + es.map(e => e.title).join(', '));
 }
 
 /* Puzzles */
 function puzzlesHTML() {
-  const c = cs(), T = viewT(), ts = TS(T), t = now();
+  const c = cs(), T = viewT(), ts = TS(T), tnow = now();
   const vis = c.puzzles.filter(p => ts.done.has(p.id) || p.need.every(ts.have)), hidden = c.puzzles.length - vis.length;
-  const frozen = ts.frozenUntil > t;
+  const frozen = ts.frozenUntil > tnow;
   return `<div class="pzs">${vis.map(p => {
-    const solved = ts.done.has(p.id), ht = ts.hints[p.id] || 0, cool = (ts.misses[p.id] || 0) + MISS_WAIT - t;
+    const solved = ts.done.has(p.id), ht = ts.hints[p.id] || 0, cool = (ts.misses[p.id] || 0) + MISS_WAIT - tnow;
     const solvedBy = solved ? pName((ts.fs.find(f => f.k === 'solve' && f.ref === p.id) || {}).by) : '';
-    return `<article class="pz paper ${solved ? 'solved' : ''}" id="pz-${p.id}"><header><h3>${esc(p.title)}</h3>${solved ? `<span class="okmark">Solved by ${esc(solvedBy)}</span>` : ''}</header>
+    return `<article class="pz paper ${solved ? 'solved' : ''}" id="pz-${p.id}"><header><h3>${esc(p.title)}</h3>${solved ? `<span class="okmark">${esc(t('solvedBy', solvedBy))}</span>` : ''}</header>
       <p>${esc(p.prompt)}</p>
-      ${solved ? `<p class="ans">Answer: <b>${esc(p.ans[0])}</b></p>${pzUnlocks(p)}` : `
-      ${cool > 0 ? `<p class="warn">Wrong answer. Try again in <b data-cool="${(ts.misses[p.id] || 0) + MISS_WAIT}">${Math.ceil(cool / 1000)}</b> s.</p>` : ''}
-      ${p.kind === 'choice' ? `<div class="opts">${p.opts.map(o => `<button class="btn ghost opt" data-act="choice" data-p="${p.id}" data-v="${esc(o)}" ${canAct() && cool <= 0 ? '' : 'disabled'}>${esc(o)}</button>`).join('')}</div>`
-        : `<form class="row" data-form="solve" data-p="${p.id}"><input name="a" class="${p.kind === 'code' ? 'codeinput' : ''}" ${p.kind === 'code' ? `inputmode="numeric" maxlength="${p.len}" placeholder="${'•'.repeat(p.len)}"` : 'placeholder="Your answer"'} autocomplete="off" data-keep="pz-${p.id}" aria-label="Answer" ${canAct() && cool <= 0 ? '' : 'disabled'}><button class="btn" type="submit" ${canAct() && cool <= 0 ? '' : 'disabled'}>Try</button></form>`}
-      <div class="hints">${p.hints.map((h, i) => i < ht ? `<div class="hint"><span>Hint ${i + 1}</span>${esc(h)}</div>` : i === ht ? `<button class="btn ghost sm" data-act="hint" data-p="${p.id}" data-tier="${i + 1}" ${canAct() && !frozen ? '' : 'disabled'}>Open hint ${i + 1} (−${HINT_COST[i]} points)</button>${frozen ? ` <span class="warn sm">Hints frozen by ${TEAMS[rival(T)].name}: <b data-cool="${ts.frozenUntil}">${Math.ceil((ts.frozenUntil - t) / 1000)}</b> s</span>` : ''}` : '').join('')}</div>`}
+      ${solved ? `<p class="ans">${t('answer')}<b>${esc(p.kind === 'choice' ? p.opts[p.ai] : p.ans[0])}</b></p>${pzUnlocks(p)}` : `
+      ${cool > 0 ? `<p class="warn">${t('tryIn', `<b data-cool="${(ts.misses[p.id] || 0) + MISS_WAIT}">${Math.ceil(cool / 1000)}</b>`)}</p>` : ''}
+      ${p.kind === 'choice' ? `<div class="opts">${p.opts.map((o, i) => `<button class="btn ghost opt" data-act="choice" data-p="${p.id}" data-i="${i}" ${canAct() && cool <= 0 ? '' : 'disabled'}>${esc(o)}</button>`).join('')}</div>`
+        : `<form class="row" data-form="solve" data-p="${p.id}"><input name="a" class="${p.kind === 'code' ? 'codeinput' : ''}" ${p.kind === 'code' ? `inputmode="numeric" maxlength="${p.len}" placeholder="${'•'.repeat(p.len)}"` : `placeholder="${esc(t('yourAns'))}"`} autocomplete="off" data-keep="pz-${p.id}" aria-label="${esc(t('ansAria'))}" ${canAct() && cool <= 0 ? '' : 'disabled'}><button class="btn" type="submit" ${canAct() && cool <= 0 ? '' : 'disabled'}>${t('tryBtn')}</button></form>`}
+      <div class="hints">${p.hints.map((h, i) => i < ht ? `<div class="hint"><span>${t('hintN', i + 1)}</span>${esc(h)}</div>` : i === ht ? `<button class="btn ghost sm" data-act="hint" data-p="${p.id}" data-tier="${i + 1}" ${canAct() && !frozen ? '' : 'disabled'}>${t('openHint', i + 1, HINT_COST[i])}</button>${frozen ? ` <span class="warn sm">${t('frozenBy', tn(rival(T)), `<b data-cool="${ts.frozenUntil}">${Math.ceil((ts.frozenUntil - tnow) / 1000)}</b>`)}</span>` : ''}` : '').join('')}</div>`}
     </article>`; }).join('')}
-    ${hidden ? `<div class="pz sealed">${LOCK}<p>${hidden} more puzzle${hidden > 1 ? 's' : ''} sealed. Find more evidence to open ${hidden > 1 ? 'them' : 'it'}.</p></div>` : ''}</div>`;
+    ${hidden ? `<div class="pz sealed">${LOCK}<p>${esc(t('sealed', hidden))}</p></div>` : ''}</div>`;
 }
-function pzUnlocks(p) { const c = cs(); const es = c.evidence.filter(e => e.by === p.id); return es.length ? `<div class="gave">Unlocked: ${es.map(e => `<button class="lnk" data-act="ev" data-id="${e.id}">${esc(e.title)}</button>`).join(', ')}</div>` : ''; }
-function tryAnswer(pid, val) {
+function pzUnlocks(p) { const c = cs(); const es = c.evidence.filter(e => e.by === p.id); return es.length ? `<div class="gave">${t('unlocked')}${es.map(e => `<button class="lnk" data-act="ev" data-id="${e.id}">${esc(e.title)}</button>`).join(', ')}</div>` : ''; }
+function tryAnswer(pid, val, idx) {
   if (!canAct()) return; const c = cs(), p = c.puzzles.find(x => x.id === pid), T = viewT(), ts = TS(T);
   if (!p || ts.done.has(pid)) return;
   if ((ts.misses[pid] || 0) + MISS_WAIT > now()) return;
   if (!String(val).trim()) return;
-  if (p.ans.some(a => norm(a) === norm(val))) {
+  if (p.kind === 'choice' ? idx === p.ai : p.ans.some(a => norm(a) === norm(val))) {
     addFact(`${T}~solve~${pid}`, { k: 'solve', ref: pid });
     const es = c.evidence.filter(e => e.by === pid);
-    toast(`Solved! ${p.msg ? p.msg + ' ' : ''}${es.length ? 'New evidence: ' + es.map(e => e.title).join(', ') : ''}`);
+    toast(`${t('solvedToast')} ${p.msg ? p.msg + ' ' : ''}${es.length ? t('newEv') + es.map(e => e.title).join(', ') : ''}`);
   } else {
     addFact(`${T}~miss~${pid}~${now().toString(36)}${rid(3)}`, { k: 'miss', ref: pid, guess: String(val).slice(0, 40) });
     const el = $('#pz-' + pid); if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
-    toast(`Not quite. −${MISS_COST} points, and this puzzle waits 30 seconds.`);
+    toast(t('notQuite', MISS_COST));
   }
 }
 function openHint(pid, tier) {
   if (!canAct()) return; const T = viewT(), ts = TS(T);
-  if (ts.frozenUntil > now()) return toast('Your hints are frozen right now.');
+  if (ts.frozenUntil > now()) return toast(t('frozenNow'));
   if ((ts.hints[pid] || 0) + 1 !== tier) return;
   addFact(`${T}~hint~${pid}~${tier}`, { k: 'hint', ref: pid, tier });
 }
 
 /* Accuse */
 function accuseHTML() {
-  const c = cs(), T = viewT(), ts = TS(T), sol = c.solution, t = now();
+  const c = cs(), T = viewT(), ts = TS(T), sol = c.solution, tnow = now();
   const w = winner();
-  if (ts.win) return `<div class="paper accuse done"><h2>Case closed</h2><p>Your team named the culprit. Final score: <b>${ts.score}</b>.</p><button class="btn" data-act="show-end">See the full solution</button></div>`;
-  if (w) return `<div class="paper accuse done"><h2>${TEAMS[w.team].name} cracked it first</h2><p>The race is over, but you can still look through the evidence.</p><button class="btn" data-act="show-end">See the solution</button></div>`;
+  if (ts.win) return `<div class="paper accuse done"><h2>${t('closed')}</h2><p>${t('namedCulprit', `<b>${ts.score}</b>`)}</p><button class="btn" data-act="show-end">${t('fullSol')}</button></div>`;
+  if (w) return `<div class="paper accuse done"><h2>${esc(t('firstX', tn(w.team)))}</h2><p>${t('raceOver')}</p><button class="btn" data-act="show-end">${t('seeSol')}</button></div>`;
   const round = ts.wrong, members = playersOf(T), need = Math.floor(members.length / 2) + 1;
   const mine = S.votes[T + '~' + S.me.id];
   const mv = mine && mine.round === round ? mine : {};
-  const locked = ts.lockedUntil > t;
-  const sel = (name, label, opts, v) => `<label>${label}<select name="${name}" data-keep="vote-${name}-${round}" ${canAct() && !locked ? '' : 'disabled'}><option value="">Choose…</option>${opts.map(o => `<option value="${esc(o[0])}" ${o[0] === v ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`;
+  const locked = ts.lockedUntil > tnow;
+  const sel = (name, label, opts, v) => `<label>${label}<select name="${name}" data-keep="vote-${name}-${round}" ${canAct() && !locked ? '' : 'disabled'}><option value="">${t('choose')}</option>${opts.map(o => `<option value="${esc(o[0])}" ${o[0] === v ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`;
   const votes = members.map(m => { const v = S.votes[T + '~' + m.id]; const cur = v && v.round === round; return { m, v: cur ? v : null }; });
   const key = v => v ? [v.c, v.m, v.w, v.e].join('|') : '';
   const myKey = key(mv.c ? mv : null);
-  return `<div class="paper accuse"><h2>Make your accusation</h2>
-    <p>Everyone on the team votes. The accusation is made when <b>${need} of ${members.length}</b> detective${members.length > 1 ? 's' : ''} vote for exactly the same answer. A wrong accusation costs ${WRONG_COST} points and locks your team out for 2 minutes.</p>
-    ${locked ? `<p class="warn">Wrong accusation. You can try again in <b data-cool="${ts.lockedUntil}">${Math.ceil((ts.lockedUntil - t) / 1000)}</b> s.</p>` : ''}
+  return `<div class="paper accuse"><h2>${t('makeAcc')}</h2>
+    <p>${t('accHow', need, members.length, WRONG_COST)}</p>
+    ${locked ? `<p class="warn">${t('accLocked', `<b data-cool="${ts.lockedUntil}">${Math.ceil((ts.lockedUntil - tnow) / 1000)}</b>`)}</p>` : ''}
     <form data-form="vote" class="vote">
-      ${sel('c', 'Who did it?', c.suspects.map(s => [s.id, s.name]), mv.c)}
-      ${sel('m', 'Why?', sol.motives.map(m => [m.id, m.t]), mv.m)}
-      ${sel('w', 'How?', sol.methods.map(m => [m.id, m.t]), mv.w)}
-      ${sel('e', 'Your strongest evidence', c.evidence.filter(e => ts.ev.has(e.id)).map(e => [e.id, e.title]), mv.e)}
-      <button class="btn big" type="submit" ${canAct() && !locked ? '' : 'disabled'}>${mv.c ? 'Change my vote' : 'Cast my vote'}</button>
+      ${sel('c', t('who'), c.suspects.map(s => [s.id, s.name]), mv.c)}
+      ${sel('m', t('why'), sol.motives.map(m => [m.id, m.t]), mv.m)}
+      ${sel('w', t('how'), sol.methods.map(m => [m.id, m.t]), mv.w)}
+      ${sel('e', t('strongest'), c.evidence.filter(e => ts.ev.has(e.id)).map(e => [e.id, e.title]), mv.e)}
+      <button class="btn big" type="submit" ${canAct() && !locked ? '' : 'disabled'}>${mv.c ? t('changeVote') : t('castVote')}</button>
     </form>
-    <h3>Team votes</h3><ul class="votes">${votes.map(({ m, v }) => `<li>${face(AV[m.av | 0])}<span>${esc(m.name)}${m.id === S.me.id ? ' (you)' : ''}</span><em>${!v ? 'Not voted yet' : m.id === S.me.id ? 'Voted' : myKey && key(v) === myKey ? 'Agrees with you' : myKey ? 'Different answer' : 'Voted'}</em></li>`).join('')}</ul>
-    ${ts.wrong ? `<p class="small">Wrong accusations so far: ${ts.wrong}.</p>` : ''}</div>`;
+    <h3>${t('teamVotes')}</h3><ul class="votes">${votes.map(({ m, v }) => `<li>${face(AV[m.av | 0])}<span>${esc(m.name)}${m.id === S.me.id ? t('you') : ''}</span><em>${!v ? t('notVoted') : m.id === S.me.id ? t('voted') : myKey && key(v) === myKey ? t('agrees') : myKey ? t('differs') : t('voted')}</em></li>`).join('')}</ul>
+    ${ts.wrong ? `<p class="small">${t('wrongSoFar', ts.wrong)}</p>` : ''}</div>`;
 }
 function castVote(fd) {
   if (!canAct()) return; const T = viewT(), ts = TS(T);
   if (ts.lockedUntil > now()) return;
   const v = { team: T, pid: S.me.id, round: ts.wrong, c: fd.get('c'), m: fd.get('m'), w: fd.get('w'), e: fd.get('e'), at: now() };
-  if (!v.c || !v.m || !v.w || !v.e) return toast('Fill in all four answers first.');
+  if (!v.c || !v.m || !v.w || !v.e) return toast(t('fillAll'));
   const id = T + '~' + S.me.id;
   S.votes = Object.assign({}, S.votes, { [id]: Object.assign({ id }, v) });
   put(`rooms/${S.code}/votes/${id}`, v);
-  toast('Vote cast.');
+  toast(t('voteCast'));
   checkVotes(); queue();
 }
 function checkVotes() {
@@ -870,25 +876,24 @@ function checkVotes() {
 /* Power-ups */
 function usePower(kind) {
   if (!canAct()) return; const T = viewT(), ts = TS(T); if (!ts.avail) return;
-  if (kind === 'steal') { const e = stealable(T); if (!e) return toast('The other team has nothing you are missing.'); addFact(`${T}~power~${now().toString(36)}${rid(3)}`, { k: 'power', ref: 'steal' }); addFact(`${T}~steal~${e.id}`, { k: 'steal', ref: e.id }); toast(`Stolen: ${e.title}`); }
-  else { addFact(`${T}~power~${now().toString(36)}${rid(3)}`, { k: 'power', ref: 'freeze' }); toast(`${TEAMS[rival(T)].name} can't open hints for 60 seconds.`); }
+  if (kind === 'steal') { const e = stealable(T); if (!e) return toast(t('nothingMissing')); addFact(`${T}~power~${now().toString(36)}${rid(3)}`, { k: 'power', ref: 'steal' }); addFact(`${T}~steal~${e.id}`, { k: 'steal', ref: e.id }); toast(t('stolen', e.title)); }
+  else { addFact(`${T}~power~${now().toString(36)}${rid(3)}`, { k: 'power', ref: 'freeze' }); toast(t('cantHint', tn(rival(T)))); }
 }
 
 /* Sidebar */
-const TAB_LABEL = Object.fromEntries(TABS);
 function renderSide(parts) {
   presSig = ''; renderPresence();
   const T = viewT(), c = cs();
   const feed = feedItems(T).slice(-30).reverse();
-  $('#feed').innerHTML = feed.length ? feed.map(f => `<li class="${f.cls || ''}"><time>${fmt(f.rel)}</time>${esc(f.text)}</li>`).join('') : '<li class="small">Nothing yet. Open the evidence to begin.</li>';
+  $('#feed').innerHTML = feed.length ? feed.map(f => `<li class="${f.cls || ''}"><time>${fmt(f.rel)}</time>${esc(f.text)}</li>`).join('') : `<li class="small">${t('feedEmpty')}</li>`;
   const msgs = S.msgs.filter(m => isSpec() ? true : m.team === myTeam());
   const chat = $('#chat'); const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 30;
-  chat.innerHTML = msgs.length ? msgs.map(m => `<li class="${m.by === S.me.id ? 'mine' : ''}">${face(AV[m.av | 0])}<div><b>${esc(String(m.name || '').slice(0, 20))}${isSpec() ? ` · ${TEAMS[m.team] ? TEAMS[m.team].name : ''}` : ''}</b>${esc(String(m.text || '').slice(0, 300))}</div></li>`).join('') : '<li class="small">No messages yet.</li>';
+  chat.innerHTML = msgs.length ? msgs.map(m => `<li class="${m.by === S.me.id ? 'mine' : ''}">${face(AV[m.av | 0])}<div><b>${esc(String(m.name || '').slice(0, 20))}${isSpec() ? ` · ${TEAMS[m.team] ? tn(m.team) : ''}` : ''}</b>${esc(String(m.text || '').slice(0, 300))}</div></li>`).join('') : `<li class="small">${t('noMsgs')}</li>`;
   if (atBottom || parts.has('msgs')) chat.scrollTop = chat.scrollHeight;
   const nt = $('#notes'), n = S.notes[T];
   if (nt && document.activeElement !== nt && !noteDirty) nt.value = n ? String(n.text || '') : '';
   nt.disabled = isSpec() || readOnly;
-  $('#notesby').textContent = n && n.by ? `Last edited by ${pName(n.by)}` : '';
+  $('#notesby').textContent = n && n.by ? t('lastEdit', pName(n.by)) : '';
   void c;
 }
 let presSig = '';
@@ -900,7 +905,7 @@ function renderPresence() {
   const el = $('#team'); if (el && S.room && S.screen === 'game') {
     const T = viewT(), vs = S.room.mode === 'versus';
     const mem_ = playersOf(T);
-    el.innerHTML = `<h4><i style="background:${TEAMS[T].c}"></i>${vs ? TEAMS[T].name : 'Your team'}</h4><ul class="members">${mem_.map(p => { const pr = S.peers.find(x => x.presence && x.presence.pid === p.id); const here = pr || p.id === S.me.id; const where = pr ? (pr.presence.ev ? 'Reading: ' + evTitle(String(pr.presence.ev)) : TAB_LABEL[pr.presence.tab] || '') : (p.id === S.me.id ? 'You' : 'Away'); return `<li class="${here ? '' : 'off'}">${face(AV[p.av | 0])}<span><b>${esc(p.name)}${p.id === S.me.id ? ' (you)' : ''}</b><em>${esc(where)}</em></span></li>`; }).join('')}</ul>${(() => { const sp = playersOf('S'); return sp.length ? `<p class="small">${sp.length} watching</p>` : ''; })()}`;
+    el.innerHTML = `<h4><i style="background:${TEAMS[T].c}"></i>${vs ? tn(T) : t('yourTeam')}</h4><ul class="members">${mem_.map(p => { const pr = S.peers.find(x => x.presence && x.presence.pid === p.id); const here = pr || p.id === S.me.id; const where = pr ? (pr.presence.ev ? t('reading', evTitle(String(pr.presence.ev))) : (TABS.includes(pr.presence.tab) ? t('tab_' + pr.presence.tab) : '')) : (p.id === S.me.id ? t('youTag') : t('away')); return `<li class="${here ? '' : 'off'}">${face(AV[p.av | 0])}<span><b>${esc(p.name)}${p.id === S.me.id ? t('you') : ''}</b><em>${esc(where)}</em></span></li>`; }).join('')}</ul>${(() => { const sp = playersOf('S'); return sp.length ? `<p class="small">${t('watching', sp.length)}</p>` : ''; })()}`;
   }
   if (S.screen === 'lobby') queue();
   if (S.tab === 'evidence' && S.screen === 'game' && !S.drag) { const pane = $('#pane'); if (pane && pane.dataset.tab === 'evidence') keep(pane, () => { pane.innerHTML = evidenceHTML(); }); }
@@ -911,19 +916,19 @@ function feedItems(T) {
   for (const f of S.facts) {
     if (f.team === T) {
       const who = pName(f.by);
-      if (f.k === 'solve') { const p = c.puzzles.find(x => x.id === f.ref); out.push({ rel: rel(f.at), text: `${who} solved "${p ? p.title : ''}"`, cls: 'good' }); }
-      else if (f.k === 'miss') { const p = c.puzzles.find(x => x.id === f.ref); out.push({ rel: rel(f.at), text: `${who} tried "${String(f.guess || '').slice(0, 24)}" on "${p ? p.title : ''}"`, cls: 'bad' }); }
-      else if (f.k === 'ask') { let q = null, s = null; for (const [sid, qs] of Object.entries(c.questions)) { const x = qs.find(y => y.id === f.ref); if (x) { q = x; s = c.suspects.find(z => z.id === sid); } } out.push({ rel: rel(f.at), text: `${who} questioned ${s ? s.name.split(' ')[0] : ''}: "${q ? q.q : ''}"` }); }
-      else if (f.k === 'hint') { const p = c.puzzles.find(x => x.id === f.ref); out.push({ rel: rel(f.at), text: `${who} opened hint ${f.tier} on "${p ? p.title : ''}"`, cls: 'bad' }); }
-      else if (f.k === 'wrong') out.push({ rel: rel(f.at), text: 'Wrong accusation', cls: 'bad' });
-      else if (f.k === 'win') out.push({ rel: rel(f.at), text: 'Case solved!', cls: 'good' });
-      else if (f.k === 'power') out.push({ rel: rel(f.at), text: `${who} used a power-up: ${f.ref === 'freeze' ? 'froze their hints' : 'stole a clue'}`, cls: 'good' });
+      if (f.k === 'solve') { const p = c.puzzles.find(x => x.id === f.ref); out.push({ rel: rel(f.at), text: t('fSolved', who, p ? p.title : ''), cls: 'good' }); }
+      else if (f.k === 'miss') { const p = c.puzzles.find(x => x.id === f.ref); out.push({ rel: rel(f.at), text: t('fTried', who, String(f.guess || '').slice(0, 24), p ? p.title : ''), cls: 'bad' }); }
+      else if (f.k === 'ask') { let q = null, s = null; for (const [sid, qs] of Object.entries(c.questions)) { const x = qs.find(y => y.id === f.ref); if (x) { q = x; s = c.suspects.find(z => z.id === sid); } } out.push({ rel: rel(f.at), text: t('fAsked', who, s ? s.name.split(' ')[0] : '', q ? q.q : '') }); }
+      else if (f.k === 'hint') { const p = c.puzzles.find(x => x.id === f.ref); out.push({ rel: rel(f.at), text: t('fHint', who, f.tier, p ? p.title : ''), cls: 'bad' }); }
+      else if (f.k === 'wrong') out.push({ rel: rel(f.at), text: t('fWrong'), cls: 'bad' });
+      else if (f.k === 'win') out.push({ rel: rel(f.at), text: t('fWin'), cls: 'good' });
+      else if (f.k === 'power') out.push({ rel: rel(f.at), text: f.ref === 'freeze' ? t('fPowerF', who) : t('fPowerS', who), cls: 'good' });
     } else if (vs && f.team === rival(T)) {
-      const n = TEAMS[f.team].name;
-      if (f.k === 'solve') out.push({ rel: rel(f.at), text: `${n} solved a puzzle`, cls: 'rival' });
-      else if (f.k === 'power') out.push({ rel: rel(f.at), text: f.ref === 'freeze' ? `${n} froze your hints` : `${n} stole a clue from you`, cls: 'rival' });
-      else if (f.k === 'wrong') out.push({ rel: rel(f.at), text: `${n} made a wrong accusation`, cls: 'rival' });
-      else if (f.k === 'win') out.push({ rel: rel(f.at), text: `${n} solved the case`, cls: 'rival' });
+      const n = tn(f.team);
+      if (f.k === 'solve') out.push({ rel: rel(f.at), text: t('rSolved', n), cls: 'rival' });
+      else if (f.k === 'power') out.push({ rel: rel(f.at), text: f.ref === 'freeze' ? t('rFroze', n) : t('rStole', n), cls: 'rival' });
+      else if (f.k === 'wrong') out.push({ rel: rel(f.at), text: t('rWrong', n), cls: 'rival' });
+      else if (f.k === 'win') out.push({ rel: rel(f.at), text: t('rWin', n), cls: 'rival' });
     }
   }
   return out;
@@ -948,13 +953,13 @@ function renderEnd(force) {
   const c = cs(), vs = S.room.mode === 'versus', sol = c.solution, cu = c.suspects.find(s => s.id === sol.culprit);
   const teams = vs ? ['A', 'B'] : ['A'];
   const T = viewT(), won = w.team === T;
-  box.innerHTML = `<div class="endbox paper" role="dialog" aria-modal="true" aria-label="Case closed">
-    <div class="stamp big">${vs ? (won ? 'You won' : `${TEAMS[w.team].name} won`) : 'Case closed'}</div>
-    <h2>${esc(cu.name)} did it.</h2>
+  box.innerHTML = `<div class="endbox paper" role="dialog" aria-modal="true" aria-label="${esc(t('closed'))}">
+    <div class="stamp big">${esc(vs ? (won ? t('youWon') : t('xWon', tn(w.team))) : t('closed'))}</div>
+    <h2>${esc(t('didIt', cu.name))}</h2>
     ${paras(sol.story)}
-    <p><b>Why:</b> ${esc(sol.motives.find(m => m.id === sol.motive).t)}.<br><b>How:</b> ${esc(sol.methods.find(m => m.id === sol.method).t)}.</p>
-    <table class="scores"><thead><tr><th>Team</th><th>Time</th><th>Hints</th><th>Wrong guesses</th><th>Score</th></tr></thead><tbody>${teams.map(t => { const s = TS(t); return `<tr><td>${vs ? TEAMS[t].name : 'Your team'}${s.win ? ' (solved)' : ''}</td><td>${fmt(s.time)}</td><td>${Object.values(s.hints).reduce((a, b) => a + b, 0)}</td><td>${s.wrong + s.missN}</td><td><b>${s.score}</b></td></tr>`; }).join('')}</tbody></table>
-    <div class="row">${S.room.host === S.me.id ? '<button class="btn big" data-act="again">Play another case with this group</button>' : '<p class="small">The host can start another case for this group.</p>'}<button class="btn ghost" data-act="end-close">Keep looking around</button></div>
+    <p><b>${t('whyC')}</b> ${esc(sol.motives.find(m => m.id === sol.motive).t)}.<br><b>${t('howC')}</b> ${esc(sol.methods.find(m => m.id === sol.method).t)}.</p>
+    <table class="scores"><thead><tr><th>${t('thTeam')}</th><th>${t('thTime')}</th><th>${t('thHints')}</th><th>${t('thWrong')}</th><th>${t('thScore')}</th></tr></thead><tbody>${teams.map(tm => { const s = TS(tm); return `<tr><td>${vs ? tn(tm) : t('yourTeam')}${s.win ? t('solvedTag') : ''}</td><td>${fmt(s.time)}</td><td>${Object.values(s.hints).reduce((a, b) => a + b, 0)}</td><td>${s.wrong + s.missN}</td><td><b>${s.score}</b></td></tr>`; }).join('')}</tbody></table>
+    <div class="row">${S.room.host === S.me.id ? `<button class="btn big" data-act="again">${t('again')}</button>` : `<p class="small">${t('hostAgain')}</p>`}<button class="btn ghost" data-act="end-close">${t('keepLooking')}</button></div>
   </div>`;
   box.hidden = false;
 }
@@ -965,6 +970,15 @@ function playAgain() {
   for (const p of Object.values(S.players)) put(`rooms/${code}/players/${p.id}`, { name: p.name, av: p.av | 0, team: p.team, at: p.at || now() });
   putRoom({ next: code, status: 'ended' });
   setTimeout(() => enterRoom(code), 300);
+}
+
+/* ---------------- language ---------------- */
+function setLang(l) {
+  window.CFI.setLang(l); localize(); tsCache.key = ''; presSig = '';
+  const v = S.view, endOpen = !$('#end').hidden;
+  render();
+  if (v) { closeViewer(true); openEvidence(v); }
+  if (endOpen) renderEnd(true);
 }
 
 /* ---------------- toasts ---------------- */
@@ -987,7 +1001,7 @@ document.addEventListener('click', e => {
   else if (a === 'create') createRoom();
   else if (a === 'open-room') enterRoom(d.code);
   else if (a === 'home') { leaveRoom(); history.replaceState(null, '', location.pathname + location.search); render(); }
-  else if (a === 'copy-code') { const txt = window.CF_WEB ? location.origin + location.pathname + '#room-' + S.code : S.code; navigator.clipboard.writeText(txt).then(() => toast(window.CF_WEB ? 'Invite link copied. Send it to your friends.' : 'Room code copied.'), () => toast(window.CF_WEB ? 'Invite link: ' + txt : 'Room code: ' + S.code)); }
+  else if (a === 'copy-code') { const txt = window.CF_WEB ? location.origin + location.pathname + '#room-' + S.code : S.code; navigator.clipboard.writeText(txt).then(() => toast(window.CF_WEB ? t('linkCopied') : t('codeCopied')), () => toast(window.CF_WEB ? t('linkIs') + txt : t('codeIs') + S.code)); }
   else if (a === 'team') setTeam(d.t);
   else if (a === 'set-mode') { const r = S.room; const patch = { mode: d.m }; putRoom(patch); if (d.m === 'coop') for (const p of Object.values(S.players)) if (p.team === 'B') put(`rooms/${S.code}/players/${p.id}`, Object.assign(strip(p), { team: 'A' })); void r; }
   else if (a === 'take-host') putRoom({ host: S.me.id });
@@ -995,12 +1009,12 @@ document.addEventListener('click', e => {
   else if (a === 'tab') { S.tab = d.tab; S.strA = null; pres({ tab: S.tab }); queue(); }
   else if (a === 'ev') openEvidence(d.id);
   else if (a === 'close-viewer') closeViewer();
-  else if (a === 'pin') { togglePin(d.ref); const v = $('#viewer'); if (!v.hidden) { const b = $('[data-act="pin"]', v); if (b) b.textContent = pinnedBy(d.ref) ? 'Remove from board' : 'Pin to board'; } }
+  else if (a === 'pin') { togglePin(d.ref); const v = $('#viewer'); if (!v.hidden) { const b = $('[data-act="pin"]', v); if (b) b.textContent = pinnedBy(d.ref) ? t('unpin') : t('pin'); } }
   else if (a === 'unpin') togglePin(d.ref);
   else if (a === 'ping') ping(d.ref);
   else if (a === 'suspect') { S.suspect = d.id; queue(); }
   else if (a === 'ask') ask(d.q);
-  else if (a === 'choice') tryAnswer(d.p, d.v);
+  else if (a === 'choice') { const p = cs() && cs().puzzles.find(x => x.id === d.p); if (p) tryAnswer(d.p, p.opts[+d.i], +d.i); }
   else if (a === 'hint') openHint(d.p, +d.tier);
   else if (a === 'str-mode') { S.strMode = !S.strMode; S.strA = null; renderBoard(); }
   else if (a === 'power') usePower(d.k);
@@ -1009,6 +1023,7 @@ document.addEventListener('click', e => {
   else if (a === 'end-close') $('#end').hidden = true;
   else if (a === 'show-end') renderEnd(true);
   else if (a === 'again') playAgain();
+  else if (a === 'lang') setLang(window.CFI.lang === 'ar' ? 'en' : 'ar');
 });
 document.addEventListener('change', e => {
   const el = e.target;
@@ -1025,7 +1040,7 @@ document.addEventListener('submit', e => {
     LS.set('me', S.me); S.backup = null; S.tmpAv = null;
     const m = /^#room-([A-Z0-9]{5})$/.exec(location.hash);
     if (m && !S.code) enterRoom(m[1]); else { ensured = ''; ensurePlayer(); render(); }
-  } else if (k === 'join') { const code = String(fd.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length === 5) enterRoom(code); else toast('Room codes have 5 letters and numbers.'); }
+  } else if (k === 'join') { const code = String(fd.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length === 5) enterRoom(code); else toast(t('codeLen')); }
   else if (k === 'solve') { tryAnswer(f.dataset.p, fd.get('a')); const i = $('input', f); if (i) i.value = ''; }
   else if (k === 'vote') castVote(fd);
   else if (k === 'chat') {

@@ -36,6 +36,7 @@ const SEG = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
 const validPath = (p, parity) => typeof p === 'string' && p.length < 1000 && p.split('/').every(s => SEG.test(s) && s !== '.' && s !== '..') && p.split('/').length % 2 === parity;
 
 /* ---------- static files ---------- */
+const BUILD = Date.now().toString(36);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -47,7 +48,7 @@ const server = http.createServer((req, res) => {
   fs.readFile(full, (err, buf) => {
     if (err) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
     const ext = path.extname(full);
-    if (file === '/index.html') buf = Buffer.from(buf.toString().replace('<script src="cases.js"></script>', '<script src="shim.js"></script><script src="cases.js"></script>'));
+    if (file === '/index.html') buf = Buffer.from(buf.toString().replace('<script src="cases.js"></script>', '<script src="shim.js"></script><script src="cases.js"></script>').replace(/src="([\w/.-]+\.js)"/g, `src="$1?v=${BUILD}"`));
     res.writeHead(200, { 'content-type': TYPES[ext] || 'application/octet-stream', 'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=300' });
     res.end(buf);
   });
