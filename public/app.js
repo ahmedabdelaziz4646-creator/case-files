@@ -619,6 +619,7 @@ function shapeEl(el, clock) {
 }
 function figure(a, x, y, moving, t) {
   if (a.kind === 'van') return `<g transform="translate(${x.toFixed(1)},${y})"><rect x="-17" y="-23" width="34" height="19" rx="2" fill="${a.c}"/><rect x="9" y="-21" width="7" height="7" fill="#7f9493"/><circle cx="-10" cy="-3.5" r="3.4" fill="#111"/><circle cx="10" cy="-3.5" r="3.4" fill="#111"/>${a.text ? `<text x="-14" y="-12" font-size="3.2" fill="#7a5a2a" font-weight="700">${esc(a.text)}</text>` : ''}</g>`;
+  if (a.kind === 'lamp') return `<g transform="translate(${x.toFixed(1)},${y})"><rect x="-3.5" y="-7" width="7" height="7" rx=".8" fill="${a.c || '#222'}"/><rect x="-2.6" y="-1.2" width="5.2" height="1.2" fill="#f2d36b"/></g>`;
   if (a.kind === 'car') return `<g transform="translate(${x.toFixed(1)},${y})"><path d="M-16 -5v-7l5-6h14l6 6h7v7z" fill="${a.c}"/><rect x="-9" y="-16" width="9" height="5" fill="#6d7b80"/><circle cx="-10" cy="-3.5" r="3" fill="#111"/><circle cx="10" cy="-3.5" r="3" fill="#111"/></g>`;
   const H = 36 * (a.h || 1), w = a.w || 1, leg = H * .45, tor = H * .36, hr = H * .095;
   const sw = moving ? Math.sin(t * 1.6) * 2.4 : 0, hip = y - leg, sh = hip - tor, hy = sh - hr * 1.05;
