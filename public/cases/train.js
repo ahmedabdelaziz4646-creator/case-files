@@ -1,0 +1,125 @@
+/* Case Files case: The Night Train to Aswan. */
+(function () {
+  window.CF.add({
+    id: 'train',
+    title: 'The Night Train to Aswan',
+    diff: 'Medium', level: 2,
+    era: 'Upper Egypt, 1955', setting: 'Sleeper train',
+    minutes: '40–55',
+    blurb: 'Somewhere between Cairo and Luxor, a famous emerald necklace vanishes from a locked case in sleeping car B. Everyone on board has an alibi. One of them is a lie.',
+    brief: 'Saturday 10 December 1955. The night train No. 86 from Cairo pulls into Luxor at 06:05. In compartment 7 of sleeping car B, Nazli Hanem wakes to find her jewel case forced open and the Green Nile, a necklace of 31 emeralds, gone.\n\nThe train has been held at Luxor. Inspector Ali Barakat has given you the file and two hours before he must let it go on to Aswan. Work out when the necklace was taken, check every alibi against the timetable, and find out who took it, why, and where it is now.',
+    suspects: [
+      { id: 'lucie', name: 'Lucie Marchand', age: 31, role: 'French journalist', desc: 'Writing about the Nile for a Paris magazine. Says she got on at Asyut in the middle of the night. Smokes dark French cigarettes.', look: { skin: '#f0d2b8', hair: '#3a2a1a', hs: 1, coat: '#7a7a80', acc: 'earrings' } },
+      { id: 'fouad', name: 'Fouad Nazmi', age: 29, role: 'Nazli Hanem\'s nephew', desc: 'In compartment 8, next to his aunt. Charming, idle, and always short of money. His aunt pays his debts.', look: { skin: '#c9a07a', hair: '#1a1210', hs: 0, coat: '#2b3a5a', acc: 'tie mustache' } },
+      { id: 'karim', name: 'Karim Sabet', age: 44, role: 'Sleeping car attendant', desc: 'Has looked after car B for twelve years. Carries the master key to every compartment.', look: { skin: '#a8754a', hair: '#222', hs: 3, coat: '#5a3a2a', acc: 'mustache' } },
+      { id: 'samira', name: 'Samira Hilal', age: 36, role: 'Nazli Hanem\'s maid', desc: 'Travels with her mistress everywhere. Puts the necklace away every night and polishes the case every morning.', look: { skin: '#b07a52', hair: '#2a1a10', hs: 2, coat: '#4a5a3a', acc: '' } }
+    ],
+    evidence: [
+      { id: 'n1', type: 'doc', title: 'Police report, Luxor station', stamp: 'Jewel theft',
+        head: ['Luxor Police, railway post', 'Inspector Ali Barakat', 'Saturday 10 December 1955, 06:40'],
+        body: 'Complainant: Nazli Hanem, widow of Rashid Bey, travelling Cairo to Aswan in sleeping car B, compartment 7.\n\nStolen: one necklace known as "the Green Nile", 31 emeralds set in gold. Insured by the Misr Insurance Company.\n\nTrain No. 86 has been held on platform 1. Passengers of car B are to stay in their compartments. The railway allows me until 08:30, then the train must continue to Aswan.\n\nNobody has left car B since Luxor. I have searched the passengers and their hand luggage. The necklace is not on any of them.',
+        sign: 'Insp. A. Barakat' },
+      { id: 'n2', type: 'doc', style: 'memo', title: 'Statement of Nazli Hanem',
+        head: ['Statement taken at 06:30', 'Compartment 7, sleeping car B'],
+        body: 'I wore the Green Nile at dinner. At half past eleven Samira took it off, put it in my jewel case and locked it. The key stays on a chain around my neck; it was still there this morning.\n\nI took my sleeping draught. Samira left at about twenty to twelve. The attendant cannot lock a compartment from outside without his key, and I told him I would bolt the door myself. I am afraid I fell asleep first.\n\nI woke at ten past six. The lid of the case had been forced with a blade. My little travelling clock was on the floor.' },
+      { id: 'n3', type: 'table', title: 'Timetable, train No. 86',
+        caption: 'Egyptian State Railways, night train No. 86, Cairo to Aswan, winter 1955',
+        cols: ['Station', 'Arrives', 'Departs'],
+        rows: [['Cairo', '—', '20:00'], ['Giza', '20:11', '20:13'], ['Beni Suef', '21:50', '21:55'], ['Minya', '00:35', '00:45'], ['Mallawi', '01:18', '01:20'], ['Asyut', '02:05', '02:15'], ['Sohag', '03:38', '03:40'], ['Qena', '05:08', '05:10'], ['Luxor', '06:05', '06:25'], ['Aswan', '09:30', '—']],
+        note: 'Last night the train ran exactly to time at every station, says the driver\'s log.' },
+      { id: 'n4', type: 'doc', style: 'note', title: 'Inspector\'s notes on compartment 7',
+        head: ['Compartment 7, examined 06:50'],
+        body: 'Jewel case: on the table under the window. Lid forced with a thin blade, the brass edge bent. Empty.\n\nTravelling clock: on the floor below the table, glass cracked. Stopped at 00:41. Samira wound it last night, so it did not run down. It was knocked off the table, probably when the case was forced.\n\nThe connecting door to compartment 8 is bolted on BOTH sides.\n\nOn the floor near the door: a little ash from a dark tobacco. Nazli Hanem does not smoke.' },
+      { id: 'n5', type: 'plan', title: 'Plan of sleeping car B',
+        rooms: [[2, 4, 16, 56, 'Dining car'], [20, 4, 13, 34, '7'], [33, 4, 13, 34, '8'], [46, 4, 13, 34, '9'], [59, 4, 13, 34, '10'], [72, 4, 13, 34, '11'], [85, 4, 13, 34, '12'], [20, 40, 78, 12, 'Corridor']],
+        items: [[25, 24, 'Jewel case', 1], [33, 14, 'Connecting door', 0], [5, 30, 'Backgammon', 0], [66, 46, 'Attendant\'s seat', 0]],
+        note: 'Numbers are compartments. The dining car is behind car B. The luggage van is at the front of the train, three cars ahead of car B.' },
+      { id: 'n6', type: 'table', title: 'Attendant\'s berth list',
+        caption: 'Sleeping car B, berth list kept by K. Sabet, train No. 86',
+        cols: ['Comp.', 'Passenger', 'From', 'To'],
+        rows: [['7', 'Nazli Hanem', 'Cairo', 'Aswan'], ['8', 'Fouad Nazmi', 'Cairo', 'Aswan'], ['9', 'Samira Hilal (maid)', 'Cairo', 'Aswan'], ['10', '(empty)', '—', '—'], ['11', 'Mlle L. Marchand', 'Asyut', 'Aswan'], ['12', 'Dr. Sami Ragheb', 'Cairo', 'Luxor']],
+        note: 'The conductor punches each ticket when the passenger first steps on the train. The attendant collects the ticket when the passenger comes to their berth.' },
+      { id: 'n7', type: 'doc', style: 'telegram', title: 'Telegram from Minya station', by: 'p1',
+        head: ['Egyptian State Railways telegraph', 'Minya to Luxor, 10 December 1955, 07:20'],
+        body: 'TRAIN 86 STOOD MINYA PLATFORM 1 FROM 0035 TO 0045 STOP ATTENDANT SABET CAR B ON PLATFORM WITH MY PORTER LOADING POST SACKS 0036 TO 0044 STOP IN MY SIGHT THE WHOLE TIME STOP NO PASSENGER LEFT CAR B STOP STATIONMASTER MINYA' },
+      { id: 'n8', type: 'receipt', title: 'Dining car bill',
+        head: ['WAGONS-LITS', 'Dining car, train No. 86'],
+        meta: ['Sat 10/12/1955', 'Table 3: Mr. F. Nazmi'],
+        items: [['Turkish coffee x2 (00:20)', '0.06'], ['Backgammon set (hire)', '0.05'], ['Tea with mint (00:50)', '0.03'], ['Basbousa (00:50)', '0.04']],
+        total: '£E 0.18', foot: 'Played against the cook, Abdu, from 00:15 to 01:05. Signed: Abdu' },
+      { id: 'n9', type: 'table', title: 'Conductor\'s punch chart',
+        caption: 'Each station has its own punch shape. The conductor punches a ticket once, at the station where the passenger boards.',
+        cols: ['Station', 'Punch shape'],
+        rows: [['Cairo', 'Circle'], ['Giza', 'Diamond'], ['Beni Suef', 'Star'], ['Minya', 'Triangle'], ['Mallawi', 'Crescent'], ['Asyut', 'Square'], ['Sohag', 'Cross'], ['Qena', 'Half moon'], ['Luxor', 'Heart']],
+        note: 'The punches are changed every month so that tickets cannot be forged.' },
+      { id: 'n10', type: 'doc', style: 'note', title: 'Lucie Marchand\'s ticket', by: 'ka3',
+        head: ['Ticket No. 0447, collected by K. Sabet at 02:20'],
+        body: 'Egyptian State Railways. First class, sleeping car.\nPrinted route: ASYUT to ASWAN. Fare: £E 0.95.\nBought at Cairo station, Thursday 8 December.\n\nConductor\'s punch: one hole, shaped like a STAR.\n\nWritten on the back in pencil, in French: "ne pas dormir" (don\'t sleep).' },
+      { id: 'n11', type: 'prints', title: 'Prints on the jewel case', by: 'p2',
+        found: { seed: 640, type: 'whorl', rot: 10, label: 'Print on the INSIDE of the forced brass edge of the lid, where the blade went in' },
+        refs: [{ name: 'Lucie Marchand', seed: 640, type: 'whorl' }, { name: 'Fouad Nazmi', seed: 205, type: 'arch' }, { name: 'Karim Sabet', seed: 377, type: 'loop' }, { name: 'Samira Hilal', seed: 88, type: 'loop' }, { name: 'Nazli Hanem', seed: 731, type: 'whorl' }],
+        note: 'Samira\'s prints are all over the OUTSIDE of the case, as you would expect. Only one print is inside the bent edge, which could only be touched once the lid was forced.' },
+      { id: 'n12', type: 'table', title: 'Luggage van register', by: 'p3',
+        caption: 'Luggage van, train No. 86: items loaded on the way',
+        cols: ['Item', 'Consignor', 'Loaded at', 'Weight', 'Remark'],
+        rows: [['Crate 4415, books', 'Dr. S. Ragheb', 'Cairo', '18.0 kg', 'For Luxor'], ['Crate 4416, oranges', 'El-Gamal & Sons', 'Beni Suef', '25.0 kg', 'For Aswan'], ['Crate 4417, typewriter and papers', 'L. Marchand', 'Beni Suef', '11.2 kg', 'For Aswan'], ['Crate 4417, typewriter and papers', 'L. Marchand', 'Asyut', '11.4 kg', 'Owner opened it at 02:08 to "add a book". Weighed again for the excess charge.']],
+        note: 'The clerk adds: "The lady put something in under the papers very quickly. I did not see a book."' },
+      { id: 'n13', type: 'doc', title: 'Insurance certificate for the Green Nile', stamp: 'Insured',
+        head: ['Misr Insurance Company, Cairo', 'Certificate No. J-1192', 'Renewed 1 January 1955'],
+        body: 'Object: necklace, "the Green Nile". 31 square-cut emeralds in a setting of 21-carat gold.\n\nWeight: 200 grams exactly.\n\nInsured value: £E 12,000.\n\nOwner: Nazli Hanem, widow of Rashid Bey. Bought by Rashid Bey in 1938 from the jeweller H. Marchand of Cairo.',
+        sign: 'For the company: Y. Fahmy' },
+      { id: 'n14', type: 'news', title: 'Newspaper cutting, 1938', by: 'p4',
+        paper: 'La Bourse Égyptienne', date: 'Tuesday, 14 June 1938',
+        headline: 'Jeweller Forced to Sell the "Green Nile"',
+        sub: 'Henri Marchand of Qasr el-Nil Street ruined after loans are called in',
+        body: 'The famous emerald necklace known as the Green Nile has been sold by the jeweller Henri Marchand to Rashid Bey, the cotton merchant, for only 3,000 pounds.\n\nExperts value the piece at 12,000 pounds. But Marchand, whose loans from Rashid Bey were all called in on the same day, had no choice. "He lent me money for two years so that one day he could take my best work for nothing," Marchand told us. His shop will close at the end of the month.\n\nMarchand will return to France with his wife and his young daughter, Lucie.',
+        side: { headline: 'Cotton prices', body: 'Long-staple cotton closed higher in Alexandria yesterday. Rashid Bey\'s company reports its best season in ten years.' } }
+    ],
+    puzzles: [
+      { id: 'p1', title: 'When the clock stopped', need: ['n3', 'n4'], kind: 'choice', opts: ['Running between Beni Suef and Minya', 'Standing at Minya station', 'Running between Minya and Mallawi', 'Standing at Asyut station'], a: 1,
+        prompt: 'The travelling clock was knocked off the table and stopped at 00:41. Where was the train at that moment?', msg: 'The inspector wires Minya station to ask what happened during the stop.',
+        hints: ['Look for 00:41 in the timetable.', 'The train ran exactly to time. Find the station where it arrives before 00:41 and leaves after it.', 'It stood at Minya from 00:35 to 00:45. The noise of the platform would cover the sound of the case being forced.'] },
+      { id: 'p2', title: 'Where did she really board?', need: ['n9', 'n10'], kind: 'choice', opts: ['Cairo', 'Beni Suef', 'Minya', 'Asyut'], a: 1,
+        prompt: 'Lucie Marchand\'s ticket says Asyut to Aswan. But where did the conductor punch it?', msg: 'The police photographer dusts the jewel case for prints.',
+        hints: ['The conductor punches a ticket at the station where the passenger steps on.', 'Lucie\'s ticket has a star-shaped hole.', 'The star is Beni Suef, at 21:50. She was on the train for the whole of the stop at Minya.'] },
+      { id: 'p3', title: 'Inside the forced edge', need: ['n11'], kind: 'choice', opts: ['Lucie Marchand', 'Fouad Nazmi', 'Karim Sabet', 'Samira Hilal', 'Nazli Hanem'], a: 0,
+        prompt: 'Whose print is on the inside of the bent brass edge?', msg: 'The luggage van clerk brings his register.',
+        hints: ['The found print is a whorl, with a circle in the middle.', 'Two people have whorls: Lucie and Nazli Hanem. Compare the centre of each.', 'It is Lucie Marchand\'s print.'] },
+      { id: 'p4', title: 'The heavier crate', need: ['n12', 'n13'], kind: 'code', len: 3, ans: ['200'],
+        prompt: 'How many grams heavier was crate 4417 after Lucie "added a book" at Asyut?', msg: 'Crate 4417 is opened on the platform. Under the papers: the Green Nile, wrapped in a stocking. And an old newspaper cutting.',
+        hints: ['The register weighs crate 4417 twice.', '11.4 kg − 11.2 kg. One kilogram is 1,000 grams.', '0.2 kg = 200 grams: exactly the weight of the Green Nile.'] },
+      { id: 'p5', title: 'The price of the Green Nile', need: ['n14'], kind: 'code', len: 4, ans: ['9000'],
+        prompt: 'How many pounds below its value did Rashid Bey pay Lucie\'s father for the necklace in 1938?',
+        hints: ['The cutting gives the price Rashid Bey paid.', 'It also gives what experts said the necklace was worth.', '12,000 − 3,000 = 9,000 pounds.'] }
+    ],
+    questions: {
+      lucie: [
+        { id: 'lu1', q: 'When did you get on the train?', a: 'At Asyut, just after two in the morning. I was visiting the monastery at Deir el-Muharraq. Look at my ticket: Asyut to Aswan.' },
+        { id: 'lu2', q: 'Your ticket was punched at Beni Suef.', need: ['p2'], a: 'Ah. Yes. I got on early and waited in the dining car; I never sleep on trains. Is it a crime to sit in a dining car?' },
+        { id: 'lu3', q: 'Your print is inside the forced edge of the jewel case.', need: ['p3'], a: 'I walked into the wrong compartment in the dark. I touched many things. I was looking for the lavatory.' },
+        { id: 'lu4', q: 'Your father sold the Green Nile to Rashid Bey for 3,000 pounds.', need: ['p5'], a: 'He made it with his own hands, for my mother. That man lent him money until he owned him, then took it for a quarter of its worth. My father died a clerk in Lyon. I only took back what was ours.' }
+      ],
+      fouad: [
+        { id: 'fo1', q: 'Where were you at 00:41?', a: 'In the dining car, losing at backgammon to the cook. Ask Abdu. I was there from a quarter past twelve until after one.' },
+        { id: 'fo2', q: 'You are short of money.', a: 'Always! But my aunt pays my debts every month. Why would I rob the only bank that lends to me? And who would buy the Green Nile? Every jeweller in Egypt knows it.' },
+        { id: 'fo3', q: 'Did you see anyone in the dining car?', need: ['fo1'], a: 'A woman in grey sat in the corner from Beni Suef, smoking those black French cigarettes. Just before Minya she went out towards car B. I didn\'t see her come back.' }
+      ],
+      karim: [
+        { id: 'ka1', q: 'Where were you during the stop at Minya?', a: 'On the platform, loading the post sacks with the station porter. Ask the stationmaster; he was shouting at us the whole time.' },
+        { id: 'ka2', q: 'Why was compartment 7 not locked?', a: 'Samira left at twenty to twelve. Madame said she would bolt the door herself and sent me away. I can\'t lock a passenger in against her wishes.' },
+        { id: 'ka3', q: 'Tell me about the passenger in compartment 11.', a: 'Mademoiselle Marchand came to car B at Asyut and gave me her ticket. Here it is. Strange thing: her bed was still made, but there was ash in her ashtray already, as if she had sat in there earlier.' }
+      ],
+      samira: [
+        { id: 'sm1', q: 'When did you last see the necklace?', a: 'At half past eleven. I put it in the case and Madame locked it herself. The key is always round her neck.' },
+        { id: 'sm2', q: 'Your prints are all over the jewel case.', need: ['n11'], a: 'Of course they are. I polish that case every morning. I would be worried if they were not.' },
+        { id: 'sm3', q: 'Did you hear anything in the night?', a: 'Nothing. My compartment is two doors down, and at Minya there was such noise on the platform: porters, sacks, a man selling oranges.' }
+      ]
+    },
+    solution: {
+      culprit: 'lucie', motive: 'm1', method: 'w1', evidence: ['n10', 'n9', 'n11', 'n12', 'n14'],
+      motives: [{ id: 'm1', t: 'To take back the necklace her father was forced to sell to Rashid Bey for a quarter of its value' }, { id: 'm2', t: 'To pay her debts in Paris' }, { id: 'm3', t: 'A story for her magazine' }, { id: 'm4', t: 'She was paid by the nephew' }],
+      methods: [{ id: 'w1', t: 'Boarded secretly at Beni Suef with an Asyut ticket as an alibi, forced the case during the Minya stop, and hid the necklace in her crate in the luggage van at Asyut' }, { id: 'w2', t: 'Used the attendant\'s master key while he slept' }, { id: 'w3', t: 'Came through the connecting door from compartment 8' }, { id: 'w4', t: 'Threw the necklace from the window to someone at Minya' }],
+      story: 'Lucie Marchand is the daughter of Henri Marchand, the jeweller who made the Green Nile and was forced to sell it to Rashid Bey for 3,000 pounds in 1938.\n\nShe bought a ticket from Asyut to give herself an alibi, then quietly boarded at Beni Suef, where the conductor punched it with a star. She waited in the dining car, and when the train stood at Minya, with the attendant out on the platform and the station noise covering every sound, she slipped into compartment 7, which was not bolted, and forced the case. The clock fell and stopped at 00:41.\n\nAt Asyut she walked to the luggage van, "added a book" to her crate (200 grams, the weight of the necklace), then presented herself to the attendant as a new passenger. The punch on her ticket, her print inside the forced lid, and the heavier crate give her away.'
+    }
+  });
+})();
