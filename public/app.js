@@ -638,6 +638,7 @@ function figure(a, x, y, moving, t) {
   if (a.glass) s += `<rect x="${x + 4.4 * w}" y="${hip - 1.8}" width="1.4" height="2" fill="#c9a24a" stroke="#eee" stroke-width=".2"/>`;
   return s + '</g>';
 }
+window.__mount = (h, s) => mountCCTV(h, s);
 function mountCCTV(host, sc) {
   let pt = 0, playing = false, speed = 60, last = 0, raf = 0;
   const reel = sc.style === 'reel';
