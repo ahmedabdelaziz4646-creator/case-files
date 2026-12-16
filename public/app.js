@@ -10,6 +10,14 @@ const dl = c => t('d' + c.level);
 const SND = n => window.CFS && window.CFS.play(n);
 const SND_ICON = { all: '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', fx: '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', off: '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' };
 const soundBtn = () => { const m = window.CFS ? window.CFS.mode : 'off'; return `<button class="langbtn sndbtn" data-act="sound" title="${esc(t('snd_' + m))}" aria-label="${esc(t('snd_' + m))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">${SND_ICON[m]}</svg></button>`; };
+const VO = () => window.CFV || { available: false };
+const MIC = '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
+const MIC_OFF = MIC + '<path d="M4 4l16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+const voiceBtns = () => {
+  const v = VO(); if (!v.available || !S.code) return '';
+  if (!v.active) return `<span class="vcbox"><button class="langbtn vjoin" data-act="voice" ${v.joining ? 'disabled' : ''} title="${esc(t('voiceJoinT'))}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">${MIC}</svg><span>${t('voiceJoin')}</span></button></span>`;
+  return `<span class="vcbox on"><button class="langbtn vmute ${v.muted ? 'muted' : ''} ${v.speaking.has('me') ? 'talk' : ''}" data-act="vmute" title="${esc(v.muted ? t('unmute') : t('mute'))}" aria-label="${esc(v.muted ? t('unmute') : t('mute'))}" aria-pressed="${v.muted}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">${v.muted ? MIC_OFF : MIC}</svg></button><button class="langbtn vleave" data-act="voice" title="${esc(t('voiceLeave'))}"><span>${t('voiceLeaveS')}</span></button></span>`;
+};
 const langBtn = () => `<button class="langbtn" data-act="lang" aria-label="${esc(t('langAria'))}" lang="${window.CFI.lang === 'ar' ? 'en' : 'ar'}">${t('langBtn')}</button>`;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -242,6 +250,7 @@ function createRoom() {
   enterRoom(code);
 }
 function leaveRoom() {
+  if (VO().active || VO().joining) { VO().leave(); S.pres.vc = null; S.pres.mu = null; }
   for (const u of S.unsub) try { u(); } catch (e) { /* gone */ }
   S.unsub = []; S.code = null; S.room = null; S.roomSeen = false; S.playersSeen = false; S.players = {}; S.facts = []; S.pins = {}; S.marks = {}; S.strings = {}; S.notes = {}; S.votes = {}; S.msgs = []; S.seenMsgs = null; S.seenFacts = null; S.coachOpened = null; S.coachSawBoard = false; S.coachHidden = false; S.chatSeen = null; S.view = null; S.suspect = null; S.tab = 'evidence';
   if (nroom) { try { nroom.leave(); } catch (e) { /* gone */ } nroom = null; nroomCode = null; }
@@ -517,7 +526,7 @@ function lobbyHTML() {
   const teams = r.mode === 'versus' ? ['A', 'B', 'S'] : ['A', 'S'];
   const live = CASES.filter(x => !x.soon);
   const canStart = playersOf('A').length && (r.mode !== 'versus' || playersOf('B').length);
-  return `<header class="hbar"><div class="logo">${t('app')}</div><div class="hbar-r">${soundBtn()}${langBtn()}<button class="btn ghost" data-act="home">${t('leaveRoom')}</button></div></header>
+  return `<header class="hbar"><div class="logo">${t('app')}</div><div class="hbar-r">${voiceBtns()}${soundBtn()}${langBtn()}<button class="btn ghost" data-act="home">${t('leaveRoom')}</button></div></header>
   <section class="lobby">
     <div class="lob-l">
       <div class="codebox"><span>${t('roomCode')}</span><b>${esc(r.code)}</b><button class="btn ghost sm" data-act="copy-code">${window.CF_WEB ? t('copyLink') : t('copyCode')}</button></div>
@@ -567,7 +576,7 @@ function renderTop() {
       <button class="btn sm" data-act="power" data-k="freeze" ${ts.avail && canAct() ? '' : 'disabled'} title="${esc(t('freezeT'))}">${t('freeze')}</button>
       <button class="btn sm" data-act="power" data-k="steal" ${ts.avail && canAct() && stealable(T) ? '' : 'disabled'} title="${esc(t('stealT'))}">${t('steal')}</button></div>` : ''}
     ${isSpec() ? `<div class="seg watch">${(vs ? ['A', 'B'] : ['A']).map(tm => `<button data-act="watch" data-t="${tm}" class="${T === tm ? 'on' : ''}">${esc(t('watchX', vs ? tn(tm) : t('theTeam')))}</button>`).join('')}<button data-act="team" data-t="${T}">${t('joinThis')}</button></div>` : ''}
-    <div class="topbtns">${soundBtn()}${langBtn()}${host ? `<button class="btn ghost sm" data-act="pause">${r.paused ? t('resume') : t('pause')}</button>` : ''}<button class="btn ghost sm" data-act="home">${t('leave')}</button></div>`;
+    <div class="topbtns">${voiceBtns()}${soundBtn()}${langBtn()}${host ? `<button class="btn ghost sm" data-act="pause">${r.paused ? t('resume') : t('pause')}</button>` : ''}<button class="btn ghost sm" data-act="home">${t('leave')}</button></div>`;
   const pend = Object.fromEntries(cs().puzzles.map(p => [p.id, 1]));
   const openPz = c.puzzles.filter(p => !ts.done.has(p.id) && p.need.every(ts.have)).length;
   $('#tabs').innerHTML = TABS.map(k => `<button data-act="tab" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${t('tab_' + k)}${k === 'evidence' ? ` <em>${ts.ev.size}/${c.evidence.length}</em>` : k === 'puzzles' && openPz ? ` <em class="hot">${openPz}</em>` : ''}</button>`).join('') + `<button data-act="tab" data-tab="team" class="mobonly ${S.tab === 'team' ? 'on' : ''}">${t('tab_team')}${unreadChat() ? ` <em class="hot">${unreadChat()}</em>` : ''}</button>` + (isSpec() ? `<span class="specnote">${t('spectating')}</span>` : '');
@@ -1122,14 +1131,16 @@ function renderSide(parts) {
 }
 let presSig = '';
 function renderPresence() {
-  const sig = S.screen + '|' + viewT() + '|' + S.peers.map(p => p.presence ? [p.presence.pid, p.presence.team, p.presence.tab, p.presence.ev].join(',') : '').sort().join(';') + '|' + Object.keys(S.players).length;
+  if (VO().sync) VO().sync(S.peers, myTeam());
+  const vsig = VO().active ? [...VO().speaking].sort().join(',') + (VO().muted ? 'm' : '') : '';
+  const sig = S.screen + '|' + viewT() + '|' + S.peers.map(p => p.presence ? [p.presence.pid, p.presence.team, p.presence.tab, p.presence.ev, p.presence.vc ? 'v' + (p.presence.mu ? 'm' : '') : ''].join(',') : '').sort().join(';') + '|' + Object.keys(S.players).length + '|' + vsig;
   if (S.tab === 'board') renderCursors();
   if (sig === presSig) return;
   presSig = sig;
   const el = $('#team'); if (el && S.room && S.screen === 'game') {
     const T = viewT(), vs = S.room.mode === 'versus';
     const mem_ = playersOf(T);
-    el.innerHTML = `<h4><i style="background:${TEAMS[T].c}"></i>${vs ? tn(T) : t('yourTeam')}</h4><ul class="members">${mem_.map(p => { const pr = S.peers.find(x => x.presence && x.presence.pid === p.id); const here = pr || p.id === S.me.id; const where = pr ? (pr.presence.ev ? t('reading', evTitle(String(pr.presence.ev))) : (TABS.includes(pr.presence.tab) ? t('tab_' + pr.presence.tab) : '')) : (p.id === S.me.id ? t('youTag') : t('away')); return `<li class="${here ? '' : 'off'}">${face(AV[p.av | 0])}<span><b>${esc(p.name)}${p.id === S.me.id ? t('you') : ''}</b><em>${esc(where)}</em></span></li>`; }).join('')}</ul>${(() => { const sp = playersOf('S'); return sp.length ? `<p class="small">${t('watching', sp.length)}</p>` : ''; })()}`;
+    el.innerHTML = `<h4><i style="background:${TEAMS[T].c}"></i>${vs ? tn(T) : t('yourTeam')}</h4><ul class="members">${mem_.map(p => { const pr = S.peers.find(x => x.presence && x.presence.pid === p.id); const here = pr || p.id === S.me.id; const where = pr ? (pr.presence.ev ? t('reading', evTitle(String(pr.presence.ev))) : (TABS.includes(pr.presence.tab) ? t('tab_' + pr.presence.tab) : '')) : (p.id === S.me.id ? t('youTag') : t('away')); const isMe = p.id === S.me.id, v = VO(), inV = isMe ? v.active : !!(pr && pr.presence.vc), mu = isMe ? v.muted : !!(pr && pr.presence.mu), talk = inV && !mu && v.active && (isMe ? v.speaking.has('me') : !!(pr && v.speaking.has(pr.peer))); return `<li class="${here ? '' : 'off'} ${talk ? 'talk' : ''}">${face(AV[p.av | 0])}<span><b>${esc(p.name)}${isMe ? t('you') : ''}</b><em>${esc(where)}</em></span>${inV ? `<i class="vmic ${mu ? 'mu' : ''}" title="${esc(mu ? t('inVoiceMuted') : t('inVoice'))}"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">${mu ? MIC_OFF : MIC}</svg></i>` : ''}</li>`; }).join('')}</ul>${(() => { const sp = playersOf('S'); return sp.length ? `<p class="small">${t('watching', sp.length)}</p>` : ''; })()}`;
   }
   if (S.screen === 'lobby') queue();
   if (S.tab === 'evidence' && S.screen === 'game' && !S.drag) { const pane = $('#pane'); if (pane && pane.dataset.tab === 'evidence') keep(pane, () => { pane.innerHTML = evidenceHTML(); }); }
@@ -1258,6 +1269,8 @@ document.addEventListener('click', e => {
   else if (a === 'end-close') $('#end').hidden = true;
   else if (a === 'show-end') renderEnd(true);
   else if (a === 'again') playAgain();
+  else if (a === 'voice') toggleVoice();
+  else if (a === 'vmute') { const v = VO(); v.setMuted(!v.muted); pres({ mu: v.muted ? 1 : 0 }); }
   else if (a === 'sound') { window.CFS && window.CFS.cycle(); document.querySelectorAll('.sndbtn').forEach(b => { b.outerHTML = soundBtn(); }); toast(t('snd_' + window.CFS.mode)); }
   else if (a === 'lang') setLang(window.CFI.lang === 'ar' ? 'en' : 'ar');
 });
@@ -1301,6 +1314,20 @@ setInterval(() => {
   for (const b of $$('[data-cool]')) { const left = Math.ceil((+b.dataset.cool - now()) / 1000); if (left <= 0) expired = true; b.textContent = Math.max(0, left); }
   if (expired) queue();
 }, 1000);
+
+/* ---------------- team voice chat ---------------- */
+async function toggleVoice() {
+  const v = VO(); if (!v.available) return;
+  if (v.active) { v.leave(); pres({ vc: null, mu: null }); toast(t('voiceLeft')); return; }
+  const ok = await v.join();
+  if (!ok) { toast(t('micDenied')); return; }
+  pres({ vc: 1, mu: 0 }); SND('blip');
+  toast(t('voiceJoined'));
+}
+if (window.CFV) window.CFV.onChange = () => {
+  document.querySelectorAll('span.vcbox').forEach(b => { b.outerHTML = voiceBtns(); });
+  if (S.room && S.code) { presSig = ''; renderPresence(); }
+};
 
 // The admin page has no visible link: tap the game's title 5 times in a row to open it.
 let titleTaps = [];

@@ -4,6 +4,7 @@
   const subs = new Map();      // id -> {msg, next}
   const acks = new Map();      // rid -> {res, rej}
   let ws = null, open = false, n = 0, myPeer = null, queue = [], retry = 500;
+  const rtcHandlers = new Set();
   let joined = null, myPresence = {}, peerHandlers = new Set(), topicHandlers = new Map(), connHandlers = new Set();
 
   function pid() {
@@ -31,6 +32,7 @@
       else if (m.t === 'snap') { const s = subs.get(m.id); if (s) s.next(m); }
       else if (m.t === 'ack') { const a = acks.get(m.rid); if (a) { acks.delete(m.rid); m.ok ? a.res() : a.rej({ code: m.err || 'unavailable', message: m.err || 'refused' }); } }
       else if (m.t === 'peers') { const peers = Object.freeze(m.peers.map(p => Object.freeze({ peer: p.peer, presence: p.presence || {}, isMe: p.peer === m.me, sameTab: p.peer === m.me, kind: 'viewer', guest: false, by: null, updatedAt: Date.now() }))); peerHandlers.forEach(f => f({ peers, joined: [], left: [], updated: [] })); }
+      else if (m.t === 'rtc') rtcHandlers.forEach(f => f(m.from, m.data));
       else if (m.t === 'msg') { const hs = topicHandlers.get(m.topic); if (hs) hs.forEach(f => f({ topic: m.topic, data: m.data, peer: m.peer, sameTab: m.peer === myPeer, isMe: m.peer === myPeer, kind: 'viewer', guest: false, by: null })); }
     };
   }
@@ -80,6 +82,8 @@
   const room = { join: async name => { joined = name; myPresence = {}; peerHandlers.clear(); topicHandlers.clear(); if (open) ws.send(JSON.stringify({ t: 'join', room: name })); return named(name); } };
 
   connect();
+  // Voice chat signalling: one message to one peer in the same room.
+  window.CFRTC = { send(to, data) { raw({ t: 'rtc', to, data }); }, on(f) { rtcHandlers.add(f); return () => rtcHandlers.delete(f); }, me: () => myPeer, connected: () => open };
   window.CF_WEB = true;
   window.claude = { use: async name => name === 'db' ? db : name === 'user' ? user : name === 'room' ? room : null };
 })();

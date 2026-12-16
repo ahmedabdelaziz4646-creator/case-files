@@ -12,6 +12,9 @@
 --serif:'Playfair Display','Amiri',Georgia,serif;--sans:'IBM Plex Sans','IBM Plex Sans Arabic',system-ui,sans-serif;--type:'Special Elite','Noto Naskh Arabic','Courier Prime',monospace;--mono:'Courier Prime','IBM Plex Sans Arabic',ui-monospace,monospace}
 svg{direction:ltr}input[type=range]{direction:ltr}
 html[lang=ar] body{line-height:1.7}html[lang=ar] .doc.telegram,html[lang=ar] .logo,html[lang=ar] .codebox b{letter-spacing:0}html[lang=ar] h1,html[lang=ar] h2,html[lang=ar] h3{line-height:1.3}html[lang=ar] .news{font-family:'Old Standard TT','Amiri',Georgia,serif}html[lang=ar] .doc.note{font-family:'Courier Prime','Noto Naskh Arabic',monospace}
+.vcbox{display:inline-flex;gap:6px;align-items:center;flex:none}.vjoin,.vmute,.vleave{display:inline-flex;align-items:center;gap:6px}.vmute.muted{color:var(--bad);border-color:rgba(226,121,95,.5)}.vmute.talk{box-shadow:0 0 0 3px rgba(127,191,127,.55);border-color:var(--ok)}.vleave{font-weight:500}
+.members li{position:relative}.members li .vmic{margin-inline-start:auto;color:var(--ok);display:inline-flex;align-self:center}.members li .vmic.mu{color:var(--mute)}.members li.talk .face{border-radius:50%;box-shadow:0 0 0 3px var(--ok)}
+@media (max-width:700px){.vjoin span{display:none}}
 .langbtn{background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--ink);padding:6px 12px;min-height:36px;cursor:pointer;font:600 14px 'IBM Plex Sans','IBM Plex Sans Arabic',sans-serif}.langbtn:hover{background:rgba(255,255,255,.06)}.hbar-r{display:flex;gap:8px;align-items:center}.code-in,.codeinput,.codebox b,.roomrow b{direction:ltr}html[lang=ar] .plansvg .rl{font-size:2.2px}html[lang=ar] .plansvg g text{font-size:2px}.plansvg{overflow:visible}.cctl{direction:ltr}.langrow{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px}.sndbtn{display:inline-flex;align-items:center;justify-content:center;padding:6px 9px}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -369,7 +372,7 @@ html[lang=ar] .mapsvg g text,html[lang=ar] .mapsvg .road text{font-size:2.1px}.m
   .top .ctitle{flex:1 1 0;min-width:0}.top .ctitle b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.top .ctitle span{font-size:12px}
   .top .stat b{font-size:16px}.top .stat span{font-size:11px}
   .top .progs{flex:1 1 100%;max-width:none;order:5}
-  .top .topbtns{order:6;flex:1 1 100%;justify-content:flex-end}.top .topbtns .btn,.top .topbtns .langbtn{min-height:32px;padding:4px 10px;font-size:13px}
+  .top .topbtns{order:6;flex:1 1 100%;justify-content:flex-end;flex-wrap:wrap}.top .topbtns .btn,.top .topbtns .langbtn{white-space:nowrap}.top .topbtns .btn,.top .topbtns .langbtn{min-height:32px;padding:4px 10px;font-size:13px}
   .top .powers{order:7;flex:1 1 100%}
   .sus{padding-inline-end:30px}
   .doc .stamp{position:static;display:inline-block;margin-bottom:10px;font-size:13px}
@@ -441,6 +444,7 @@ html[lang=ar] .mapsvg g text,html[lang=ar] .mapsvg .road text{font-size:2.1px}.m
 <script src="cases/cake.ar.js"></script>
 <script src="i18n.js"></script>
 <script src="sound.js"></script>
+<script src="voice.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

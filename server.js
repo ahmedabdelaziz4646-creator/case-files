@@ -45,6 +45,13 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
   if (admin.handle(req, res, url)) return;
+  if (url.pathname === '/rtc-config') {
+    // Voice chat connection servers. A relay (TURN) server is used only when the TURN_* variables are set.
+    const ice = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+    if (process.env.TURN_URLS) ice.push({ urls: process.env.TURN_URLS.split(',').map(s => s.trim()).filter(Boolean), username: process.env.TURN_USERNAME || '', credential: process.env.TURN_CREDENTIAL || '' });
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    return res.end(JSON.stringify({ iceServers: ice }));
+  }
   let file = url.pathname === '/' ? '/index.html' : url.pathname;
   file = path.normalize(file).replace(/^(\.\.[/\\])+/, '');
   const full = path.join(PUB, file);
@@ -152,6 +159,13 @@ wss.on('connection', ws => {
         for (const k of Object.keys(merged)) if (merged[k] === null) delete merged[k];
         if (JSON.stringify(merged).length > 4096) return;
         ws.presence = merged; admin.track(ws); broadcastPeers(ws.room);
+        break;
+      }
+      case 'rtc': {
+        // Voice chat setup, passed to one other player in the same room. The audio itself goes browser to browser.
+        if (!ws.room || typeof m.to !== 'string') return;
+        const body = JSON.stringify(m.data ?? null); if (body.length > 24000) return;
+        for (const c of clients) if (c.peer === m.to && c.room === ws.room) send(c, { t: 'rtc', from: ws.peer, data: m.data ?? null });
         break;
       }
       case 'emit': {

@@ -2,6 +2,8 @@
 (function () {
   const en = {
     app: 'Case Files', snd_all: 'Sound: effects and music', snd_fx: 'Sound: effects only', snd_off: 'Sound: off', langBtn: 'عربي', langAria: 'التبديل إلى العربية',
+    voiceJoin: 'Voice', voiceJoinT: 'Join team voice chat', voiceLeave: 'Leave voice chat', voiceLeaveS: 'Voice off', mute: 'Mute your microphone', unmute: 'Unmute your microphone', inVoice: 'In voice chat', inVoiceMuted: 'In voice chat, muted',
+    voiceJoined: 'You joined voice. Your teammates who join can hear you.', voiceLeft: 'You left voice chat.', micDenied: 'Could not use your microphone. Allow it for this site in your browser, then try again.',
     tutHead: 'New here? Start with training', tutText: 'A five-minute case that shows you every part of the game. You can play it alone.', tutBtn: 'Play the training case',
     coachTitle: 'Coach', coachStep: (i, n) => `Step ${i} of ${n}`, coachHide: 'Hide', coachShow: 'Show the coach', coachGo: x => `Go to ${x}`,
     coach_read: 'Everything starts with the evidence. Open the director\'s note: click its card.',
@@ -102,6 +104,8 @@
   };
   const ar = {
     app: 'ملفات القضايا', snd_all: 'الصوت: مؤثرات وموسيقى', snd_fx: 'الصوت: مؤثرات فقط', snd_off: 'الصوت: مغلق', langBtn: 'English', langAria: 'Switch to English',
+    voiceJoin: 'صوت', voiceJoinT: 'انضم إلى المحادثة الصوتية للفريق', voiceLeave: 'غادر المحادثة الصوتية', voiceLeaveS: 'إيقاف الصوت', mute: 'اكتم الميكروفون', unmute: 'شغّل الميكروفون', inVoice: 'في المحادثة الصوتية', inVoiceMuted: 'في المحادثة الصوتية، مكتوم',
+    voiceJoined: 'انضممت إلى المحادثة الصوتية. يسمعك من ينضم من فريقك.', voiceLeft: 'غادرت المحادثة الصوتية.', micDenied: 'تعذّر استخدام الميكروفون. اسمح به لهذا الموقع في المتصفح ثم حاول مرة أخرى.',
     tutHead: 'جديد هنا؟ ابدأ بالتدريب', tutText: 'قضية من خمس دقائق تُريك كل أجزاء اللعبة. يمكنك لعبها وحدك.', tutBtn: 'العب قضية التدريب',
     coachTitle: 'المدرّب', coachStep: (i, n) => `الخطوة ${i} من ${n}`, coachHide: 'إخفاء', coachShow: 'أظهر المدرّب', coachGo: x => `اذهب إلى ${x}`,
     coach_read: 'كل شيء يبدأ بالأدلة. افتح رسالة المدير: اضغط على بطاقتها.',
