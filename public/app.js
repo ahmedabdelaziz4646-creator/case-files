@@ -91,7 +91,7 @@ function fprint(seed, type, opt = {}) {
 
 /* ---------------- state ---------------- */
 const S = {
-  me: LS.get('me', null), code: null, room: null, roomSeen: false, players: {}, facts: [], pins: {}, strings: {}, notes: {}, votes: {}, msgs: [],
+  me: LS.get('me', null), code: null, room: null, roomSeen: false, players: {}, facts: [], pins: {}, marks: {}, strings: {}, notes: {}, votes: {}, msgs: [],
   peers: [], tab: 'evidence', suspect: null, view: null, screen: '', unsub: [], rooms: [], pick: { caseId: 'lumen', mode: 'coop' },
   viewTeam: 'A', strMode: false, strA: null, drag: null, seenFacts: null, endShown: {}, pres: {}, local: true, ready: false, slow: false
 };
@@ -243,7 +243,7 @@ function createRoom() {
 }
 function leaveRoom() {
   for (const u of S.unsub) try { u(); } catch (e) { /* gone */ }
-  S.unsub = []; S.code = null; S.room = null; S.roomSeen = false; S.playersSeen = false; S.players = {}; S.facts = []; S.pins = {}; S.strings = {}; S.notes = {}; S.votes = {}; S.msgs = []; S.seenMsgs = null; S.seenFacts = null; S.coachOpened = null; S.coachSawBoard = false; S.coachHidden = false; S.chatSeen = null; S.view = null; S.suspect = null; S.tab = 'evidence';
+  S.unsub = []; S.code = null; S.room = null; S.roomSeen = false; S.playersSeen = false; S.players = {}; S.facts = []; S.pins = {}; S.marks = {}; S.strings = {}; S.notes = {}; S.votes = {}; S.msgs = []; S.seenMsgs = null; S.seenFacts = null; S.coachOpened = null; S.coachSawBoard = false; S.coachHidden = false; S.chatSeen = null; S.view = null; S.suspect = null; S.tab = 'evidence';
   if (nroom) { try { nroom.leave(); } catch (e) { /* gone */ } nroom = null; nroomCode = null; }
   S.peers = []; closeViewer(true); $('#end').hidden = true;
 }
@@ -265,6 +265,7 @@ function enterRoom(code) {
   col('players', (a, md) => { S.players = Object.fromEntries(a.map(x => [x.id, x])); if (!md || !md.fromCache) S.playersSeen = true; ensurePlayer(); });
   col('facts', a => { S.facts = a.sort((x, y) => (x.at || 0) - (y.at || 0) || (x.id < y.id ? -1 : 1)); factToasts(); });
   col('pins', a => { S.pins = Object.fromEntries(a.map(x => [x.id, x])); });
+  col('marks', a => { S.marks = Object.fromEntries(a.map(x => [x.id, x])); });
   col('strings', a => { S.strings = Object.fromEntries(a.map(x => [x.id, x])); });
   col('notes', a => { S.notes = Object.fromEntries(a.map(x => [x.id, x])); });
   col('votes', a => { S.votes = Object.fromEntries(a.map(x => [x.id, x])); setTimeout(checkVotes); });
@@ -384,6 +385,7 @@ function refresh(parts) {
     renderEnd();
   }
   renderCoach(scr);
+  if (S.view && parts && parts.has && parts.has('marks')) drawMarks();
 }
 window.addEventListener('resize', () => { if (S.tab === 'team' && innerWidth > 1000 && S.screen === 'game') { S.tab = 'evidence'; queue(); } });
 /* Training coach: one step at a time, worked out from what the team has done so far. */
@@ -611,7 +613,10 @@ function typeIcon(t) {
     cctv: '<path d="M3 7l12-3 2 6-12 3z M10 12l1 4h-4 M15 9l5-1v4l-4 1"/>',
     table: '<path d="M3 5h18v14H3z M3 10h18 M3 14.5h18 M9 5v14"/>',
     prints: '<path d="M12 4c-4 0-7 3-7 7v3 M12 7c-2.5 0-4 2-4 4.5V16 M12 10c-1 0-1.5.8-1.5 2v6 M12 4c4 0 7 3 7 7 M16 11.5V15c0 2-.5 3.5-1.5 5 M13.5 12v4"/>',
-    phone: '<path d="M8 2h8v20H8z M11 18h2"/>'
+    phone: '<path d="M8 2h8v20H8z M11 18h2"/>',
+    scene: '<path d="M3 6h4l2-2h6l2 2h4v13H3z"/><circle cx="12" cy="12.5" r="3.5"/>',
+    audio: '<path d="M4 12h2M8 8v8M12 5v14M16 9v6M20 11v2"/>',
+    map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14"/>'
   }[t] || '';
   return `<svg viewBox="0 0 24 24" class="ico" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 }
@@ -641,16 +646,21 @@ function openEvidence(id) {
   const v = $('#viewer');
   v.innerHTML = `<div class="vbox" role="dialog" aria-modal="true" aria-label="${esc(e.title)}">
     <header><span class="tab">${typeIcon(e.type)}${TL(e.type)}</span><h2>${esc(e.title)}</h2>
-      <div class="vact"><button class="btn ghost sm" data-act="pin" data-ref="${e.id}" ${canAct() ? '' : 'disabled'}>${pinnedBy(e.id) ? t('unpin') : t('pin')}</button><button class="btn ghost sm" data-act="ping" data-ref="${e.id}" ${isSpec() ? 'disabled' : ''}>${t('pingTeam')}</button><button class="btn sm" data-act="close-viewer" aria-label="${t('close')}">${t('close')}</button></div></header>
-    <div class="vbody">${evHTML(e)}</div></div>`;
+      <div class="vact"><button class="btn ghost sm" data-act="pin" data-ref="${e.id}" ${canAct() ? '' : 'disabled'}>${pinnedBy(e.id) ? t('unpin') : t('pin')}</button><button class="btn ghost sm" data-act="ping" data-ref="${e.id}" ${isSpec() ? 'disabled' : ''}>${t('pingTeam')}</button><button class="btn sm" data-act="close-viewer" aria-label="${t('close')}">${t('close')}</button></div>
+      ${e.type !== 'cctv' ? annoBar() : ''}</header>
+    <div class="vbody">${e.type === 'cctv' ? evHTML(e) : `<div class="annot">${evHTML(e)}<svg class="annosvg" aria-hidden="true"></svg></div>`}</div></div>`;
   v.hidden = false;
   if (e.type === 'cctv') mountCCTV($('.cctvhost', v), e.scene);
+  if (e.type === 'audio') mountAudio($('.audio', v), e);
+  if (e.type === 'scene') mountScene($('.scene', v), e);
+  if (e.type !== 'cctv') { splitWords($('.annot', v)); drawMarks(); }
   $('[data-act="close-viewer"]', v).focus();
 }
 function closeViewer(silent) {
   const v = $('#viewer'); if (!v) return;
   if (cctvStop) { cctvStop(); cctvStop = null; }
-  v.hidden = true; v.innerHTML = ''; S.view = null;
+  if (audioStop) { audioStop(); audioStop = null; }
+  v.hidden = true; v.innerHTML = ''; S.view = null; S.tool = null;
   if (!silent) pres({ ev: null });
 }
 function evHTML(e) {
@@ -662,6 +672,9 @@ function evHTML(e) {
   if (e.type === 'plan') return `<div class="paper plan"><svg viewBox="0 0 100 64" class="plansvg" role="img" aria-label="${esc(e.title)}">${e.rooms.map(r => `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" class="rm"/><text x="${r[0] + 1.5}" y="${r[1] + 4}" class="rl">${esc(r[4])}</text>`).join('')}${e.items.map(i => `<g class="${i[3] ? 'mk' : 'it'}"><circle cx="${i[0]}" cy="${i[1]}" r="1.3"/><text x="${i[0] + 2}" y="${i[1] + 1}">${esc(i[2])}</text></g>`).join('')}</svg>${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}</div>`;
   if (e.type === 'prints') return `<div class="paper prints"><div class="found"><div class="fpcard big">${fprint(e.found.seed, e.found.type, { crop: true, rot: e.found.rot })}</div><p><b>${t('foundPrint')}</b> ${esc(e.found.label)}</p></div><div class="refs">${e.refs.map(r => `<figure class="fpcard">${fprint(r.seed, r.type)}<figcaption>${esc(r.name)}<span>${t('rightIndex')}</span></figcaption></figure>`).join('')}</div>${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}</div>`;
   if (e.type === 'cctv') return `<div class="cctvhost"></div>`;
+  if (e.type === 'scene') return `<div class="paper scene"><svg viewBox="0 0 160 90" class="scenesvg" role="img" aria-label="${esc(e.title)}">${e.bg.map(el => shapeEl(el)).join('')}${e.spots.map((sp, i) => `<g class="spot" data-i="${i}" tabindex="0" role="button" aria-label="${esc(sp[2])}"><path d="M${sp[0] - 2.6},${sp[1] + 1.6} L${sp[0]},${sp[1] - 3.4} L${sp[0] + 2.6},${sp[1] + 1.6}z"/><text x="${sp[0]}" y="${sp[1] + 1}">${i + 1}</text></g>`).join('')}</svg><ol class="spotlist">${e.spots.map((sp, i) => `<li data-i="${i}"><b>${i + 1}. ${esc(sp[2])}</b><span>${esc(sp[3])}</span></li>`).join('')}</ol>${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}</div>`;
+  if (e.type === 'audio') return `<div class="paper audio"><div class="au-head"><b>${esc(e.label)}</b><span>${esc(e.meta)}</span></div><div class="au-ctl"><button class="btn sm au-play">${t('play')}</button><svg class="wave" viewBox="0 0 200 30" preserveAspectRatio="none">${wave(e.id, e.dur)}<rect class="au-pos" x="0" y="0" width=".6" height="30"/></svg><span class="au-t">0:00 / ${fmt(e.dur * 1000)}</span></div><ol class="au-lines">${e.lines.map(l => `<li data-at="${l[0]}" class="${l[1] ? '' : 'sfx'}"><time>${fmt(l[0] * 1000)}</time>${l[1] ? `<b>${esc(l[1])}</b>` : ''}<span>${esc(l[2])}</span></li>`).join('')}</ol>${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}</div>`;
+  if (e.type === 'map') return `<div class="paper map"><svg viewBox="0 0 100 64" class="mapsvg" role="img" aria-label="${esc(e.title)}"><defs><pattern id="mg" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="rgba(60,80,110,.18)" stroke-width=".25"/></pattern></defs><rect width="100" height="64" fill="url(#mg)"/>${(e.water || []).map(w => `<path d="${w}" class="water"/>`).join('')}${e.roads.map(r => `<g class="road ${r[5] || ''}"><line x1="${r[0]}" y1="${r[1]}" x2="${r[2]}" y2="${r[3]}"/>${r[4] ? `<text x="${(r[0] + r[2]) / 2}" y="${(r[1] + r[3]) / 2 - 1}">${esc(r[4])}</text>` : ''}</g>`).join('')}${e.places.map(pl => `<g class="${pl[3] ? 'mk' : 'it'}"><circle cx="${pl[0]}" cy="${pl[1]}" r="1.4"/><text x="${pl[0] + 2}" y="${pl[1] + 1}">${esc(pl[2])}</text></g>`).join('')}</svg>${e.scale ? `<p class="mscale">${esc(e.scale)}</p>` : ''}${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}</div>`;
   return '';
 }
 
@@ -678,6 +691,8 @@ function shapeEl(el, clock) {
   if (k === 'r') return `<rect x="${el[1]}" y="${el[2]}" width="${el[3]}" height="${el[4]}" fill="${el[5]}"/>`;
   if (k === 'c') return `<circle cx="${el[1]}" cy="${el[2]}" r="${el[3]}" fill="${el[4]}"/>`;
   if (k === 'l') return `<line x1="${el[1]}" y1="${el[2]}" x2="${el[3]}" y2="${el[4]}" stroke="${el[5]}" stroke-width="${el[6] || .5}"/>`;
+  if (k === 'p') return `<polygon points="${el[1]}" fill="${el[2]}"/>`;
+  if (k === 'e') return `<ellipse cx="${el[1]}" cy="${el[2]}" rx="${el[3]}" ry="${el[4]}" fill="${el[5]}"/>`;
   if (k === 't') return `<text x="${el[1]}" y="${el[2]}" font-size="${el[4]}" fill="${el[5]}" font-family="IBM Plex Sans, sans-serif">${esc(el[3])}</text>`;
   return '';
 }
@@ -848,9 +863,9 @@ function puzzlesHTML() {
     const solvedBy = solved ? pName((ts.fs.find(f => f.k === 'solve' && f.ref === p.id) || {}).by) : '';
     return `<article class="pz paper ${solved ? 'solved' : ''}" id="pz-${p.id}"><header><h3>${esc(p.title)}</h3>${solved ? `<span class="okmark">${esc(t('solvedBy', solvedBy))}</span>` : ''}</header>
       <p>${esc(p.prompt)}</p>
-      ${solved ? `<p class="ans">${t('answer')}<b>${esc(p.kind === 'choice' ? p.opts[p.ai] : p.ans[0])}</b></p>${pzUnlocks(p)}` : `
+      ${solved ? `<p class="ans">${t('answer')}<b>${esc(pzAnswer(p))}</b></p>${pzUnlocks(p)}` : `
       ${cool > 0 ? `<p class="warn">${t('tryIn', `<b data-cool="${(ts.misses[p.id] || 0) + MISS_WAIT}">${Math.ceil(cool / 1000)}</b>`)}</p>` : ''}
-      ${p.kind === 'choice' ? `<div class="opts">${p.opts.map((o, i) => `<button class="btn ghost opt" data-act="choice" data-p="${p.id}" data-i="${i}" ${canAct() && cool <= 0 ? '' : 'disabled'}>${esc(o)}</button>`).join('')}</div>`
+      ${p.kind === 'order' || p.kind === 'multi' || p.kind === 'spot' ? pzExtra(p, canAct() && cool <= 0) : p.kind === 'choice' ? `<div class="opts">${p.opts.map((o, i) => `<button class="btn ghost opt" data-act="choice" data-p="${p.id}" data-i="${i}" ${canAct() && cool <= 0 ? '' : 'disabled'}>${esc(o)}</button>`).join('')}</div>`
         : `<form class="row" data-form="solve" data-p="${p.id}"><input name="a" class="${p.kind === 'code' ? 'codeinput' : ''}" ${p.kind === 'code' ? `inputmode="numeric" maxlength="${p.len}" placeholder="${'•'.repeat(p.len)}"` : `placeholder="${esc(t('yourAns'))}"`} autocomplete="off" data-keep="pz-${p.id}" aria-label="${esc(t('ansAria'))}" ${canAct() && cool <= 0 ? '' : 'disabled'}><button class="btn" type="submit" ${canAct() && cool <= 0 ? '' : 'disabled'}>${t('tryBtn')}</button></form>`}
       <div class="hints">${p.hints.map((h, i) => i < ht ? `<div class="hint"><span>${t('hintN', i + 1)}</span>${esc(h)}</div>` : i === ht ? `<button class="btn ghost sm" data-act="hint" data-p="${p.id}" data-tier="${i + 1}" ${canAct() && !frozen ? '' : 'disabled'}>${t('openHint', i + 1, HINT_COST[i])}</button>${frozen ? ` <span class="warn sm">${t('frozenBy', tn(rival(T)), `<b data-cool="${ts.frozenUntil}">${Math.ceil((ts.frozenUntil - tnow) / 1000)}</b>`)}</span>` : ''}` : '').join('')}</div>`}
     </article>`; }).join('')}
@@ -862,12 +877,13 @@ function tryAnswer(pid, val, idx) {
   if (!p || ts.done.has(pid)) return;
   if ((ts.misses[pid] || 0) + MISS_WAIT > now()) return;
   if (!String(val).trim()) return;
-  if (p.kind === 'choice' ? idx === p.ai : p.ans.some(a => norm(a) === norm(val))) {
+  const ok = p.kind === 'choice' || p.kind === 'spot' ? idx === p.ai : p.kind === 'order' ? val === p.items.map((_, i) => i).join(',') : p.kind === 'multi' ? val === p.a.slice().sort((x, y) => x - y).join(',') : p.ans.some(a => norm(a) === norm(val));
+  if (ok) {
     addFact(`${T}~solve~${pid}`, { k: 'solve', ref: pid });
     const es = c.evidence.filter(e => e.by === pid);
     toast(`${t('solvedToast')} ${p.msg ? p.msg + ' ' : ''}${es.length ? t('newEv') + es.map(e => e.title).join(', ') : ''}`);
   } else {
-    addFact(`${T}~miss~${pid}~${now().toString(36)}${rid(3)}`, { k: 'miss', ref: pid, guess: String(val).slice(0, 40) });
+    addFact(`${T}~miss~${pid}~${now().toString(36)}${rid(3)}`, { k: 'miss', ref: pid, guess: guessText(p, val, idx).slice(0, 40) });
     const el = $('#pz-' + pid); if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
     toast(t('notQuite', MISS_COST));
   }
@@ -945,6 +961,148 @@ function usePower(kind) {
   if (kind === 'steal') { const e = stealable(T); if (!e) return toast(t('nothingMissing')); addFact(`${T}~power~${now().toString(36)}${rid(3)}`, { k: 'power', ref: 'steal' }); addFact(`${T}~steal~${e.id}`, { k: 'steal', ref: e.id }); toast(t('stolen', e.title)); }
   else { addFact(`${T}~power~${now().toString(36)}${rid(3)}`, { k: 'power', ref: 'freeze' }); toast(t('cantHint', tn(rival(T)))); }
 }
+
+/* New puzzle kinds: put in order, pick all that apply, spot the phrase */
+function seeded(str) { let h = 2166136261; for (const ch of str) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; }
+function ordOf(p) {
+  S.ord = S.ord || {};
+  if (!S.ord[p.id]) { const r = seeded(p.id), o = p.items.map((_, i) => i); do { for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } } while (o.every((x, i) => x === i)); S.ord[p.id] = o; }
+  return S.ord[p.id];
+}
+const spotParts = txt => String(txt).split(/\{([^}]*)\}/);
+function pzAnswer(p) {
+  if (p.kind === 'choice') return p.opts[p.ai];
+  if (p.kind === 'order') return p.items.join(' → ');
+  if (p.kind === 'multi') return p.a.slice().sort((x, y) => x - y).map(i => p.opts[i]).join(', ');
+  if (p.kind === 'spot') return spotParts(p.text)[p.ai * 2 + 1];
+  return p.ans[0];
+}
+function guessText(p, val, idx) {
+  if (p.kind === 'order') return String(val).split(',').map(i => i === '' ? '' : (+i + 1)).join('-');
+  if (p.kind === 'multi') return String(val).split(',').map(i => p.opts[+i] || '').join(', ');
+  if (p.kind === 'choice') return p.opts[idx] || String(val);
+  return String(val);
+}
+function pzExtra(p, on) {
+  const dis = on ? '' : 'disabled';
+  if (p.kind === 'order') { const o = ordOf(p); return `<ol class="ordl">${o.map((ix, k) => `<li><span>${esc(p.items[ix])}</span><button class="btn ghost sm" data-act="ord" data-p="${p.id}" data-i="${k}" data-dir="-1" ${on && k ? '' : 'disabled'} aria-label="${esc(t('moveUp'))}">▲</button><button class="btn ghost sm" data-act="ord" data-p="${p.id}" data-i="${k}" data-dir="1" ${on && k < o.length - 1 ? '' : 'disabled'} aria-label="${esc(t('moveDown'))}">▼</button></li>`).join('')}</ol><button class="btn" data-act="ord-try" data-p="${p.id}" ${dis}>${t('checkOrder')}</button>`; }
+  if (p.kind === 'multi') { const sel = new Set((S.mul || {})[p.id] || []); return `<p class="small">${t('pickAll')}</p><div class="opts">${p.opts.map((o, i) => `<button class="btn ghost opt chk ${sel.has(i) ? 'on' : ''}" aria-pressed="${sel.has(i)}" data-act="mul" data-p="${p.id}" data-i="${i}" ${dis}>${esc(o)}</button>`).join('')}</div><button class="btn" data-act="mul-try" data-p="${p.id}" ${dis}>${t('tryBtn')}</button>`; }
+  if (p.kind === 'spot') { const parts = spotParts(p.text); return `<p class="small">${t('spotHow')}</p><blockquote class="spottxt">${parts.map((x, i) => i % 2 ? `<button class="spotw" data-act="spot" data-p="${p.id}" data-i="${(i - 1) / 2}" ${dis}>${esc(x)}</button>` : esc(x)).join('')}</blockquote>`; }
+  return '';
+}
+
+/* Audio recordings */
+let audioStop = null;
+function wave(id, dur) { const r = seeded(id), n = 120; let s = ''; for (let i = 0; i < n; i++) { const h = 3 + r() * 22 * (0.5 + 0.5 * Math.sin(i / 7 + r())); s += `<rect x="${(i * 200 / n).toFixed(2)}" y="${(15 - h / 2).toFixed(2)}" width="1" height="${h.toFixed(2)}"/>`; } return s; }
+function mountAudio(host, e) {
+  if (!host) return;
+  let pt = 0, playing = false, last = 0, raf = 0;
+  const btn = $('.au-play', host), pos = $('.au-pos', host), tt = $('.au-t', host), lines = [...host.querySelectorAll('.au-lines li')], wv = $('.wave', host);
+  const draw = () => { pos.setAttribute('x', (pt / e.dur * 200).toFixed(2)); tt.textContent = `${fmt(pt * 1000)} / ${fmt(e.dur * 1000)}`; let cur = -1; lines.forEach((l, i) => { if (+l.dataset.at <= pt) cur = i; }); lines.forEach((l, i) => { l.classList.toggle('now', i === cur); l.classList.toggle('past', i < cur); }); };
+  const loop = ts => { if (!playing) return; pt = Math.min(e.dur, pt + (last ? (ts - last) / 1000 : 0)); last = ts; if (pt >= e.dur) setPlay(false); draw(); raf = requestAnimationFrame(loop); };
+  const setPlay = on => { playing = on; btn.textContent = on ? t('pause') : t('play'); last = 0; cancelAnimationFrame(raf); if (on) { if (pt >= e.dur) pt = 0; raf = requestAnimationFrame(loop); } };
+  btn.onclick = () => setPlay(!playing);
+  wv.onclick = ev => { const r = wv.getBoundingClientRect(); let f = (ev.clientX - r.left) / r.width; if (getComputedStyle(wv).direction === 'rtl') f = f; pt = Math.max(0, Math.min(1, f)) * e.dur; draw(); };
+  lines.forEach(l => l.addEventListener('dblclick', () => { pt = +l.dataset.at; draw(); }));
+  audioStop = () => { playing = false; cancelAnimationFrame(raf); };
+  draw();
+}
+/* Crime scene photos: numbered markers that light up their note */
+function mountScene(host, e) {
+  if (!host) return;
+  const pick = i => { host.querySelectorAll('.spot').forEach(g => g.classList.toggle('on', +g.dataset.i === i)); host.querySelectorAll('.spotlist li').forEach(l => l.classList.toggle('on', +l.dataset.i === i)); };
+  host.querySelectorAll('.spot').forEach(g => { g.onclick = () => { if (!S.tool) pick(+g.dataset.i); }; g.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(+g.dataset.i); } }; });
+  host.querySelectorAll('.spotlist li').forEach(l => l.onmouseenter = () => pick(+l.dataset.i));
+}
+
+/* Marking up evidence: a highlighter for words and a pen for circles, shared live with the team */
+const annoBar = () => `<div class="anno" role="toolbar" aria-label="${esc(t('markUp'))}">
+  <button class="tool hl ${S.tool === 'hl' ? 'on' : ''}" data-act="tool" data-tool="hl" ${canAct() ? '' : 'disabled'} aria-pressed="${S.tool === 'hl'}"><i></i>${t('toolHl')}</button>
+  <button class="tool pen ${S.tool === 'pen' ? 'on' : ''}" data-act="tool" data-tool="pen" ${canAct() ? '' : 'disabled'} aria-pressed="${S.tool === 'pen'}"><i></i>${t('toolPen')}</button>
+  <button class="tool er ${S.tool === 'erase' ? 'on' : ''}" data-act="tool" data-tool="erase" ${canAct() ? '' : 'disabled'} aria-pressed="${S.tool === 'erase'}"><i></i>${t('toolErase')}</button>
+  <button class="tool" data-act="anno-clear" ${canAct() ? '' : 'disabled'}>${t('toolClear')}</button>
+  <span class="small anno-tip">${S.tool ? t('tip_' + S.tool) : t('tip_none')}</span><span class="small anno-other"></span></div>`;
+function syncTool() {
+  const v = $('#viewer'); if (!v || v.hidden) return;
+  const bar = $('.anno', v); if (bar) bar.outerHTML = annoBar();
+  drawMarks();
+  const a = $('.annot', v); if (a) { a.classList.toggle('tooling', !!S.tool); a.dataset.tool = S.tool || ''; }
+}
+function splitWords(root) {
+  if (!root) return;
+  const skip = n => n.closest && n.closest('svg,button,canvas,input,.cctvhost');
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.trim() && !skip(n.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  let i = 0;
+  for (const n of nodes) {
+    const frag = document.createDocumentFragment();
+    for (const part of n.nodeValue.split(/(\s+)/)) { if (!part) continue; if (/^\s+$/.test(part)) frag.appendChild(document.createTextNode(part)); else { const sp = document.createElement('span'); sp.className = 'w'; sp.dataset.w = i++; sp.textContent = part; frag.appendChild(sp); } }
+    n.parentNode.replaceChild(frag, n);
+  }
+  root.dataset.words = i;
+}
+const marksAll = () => Object.values(S.marks || {}).filter(m => m.ev === S.view && m.team === viewT());
+// Text marks are tied to words, so they only show to teammates reading the same language. Marks on pictures show to everyone.
+const marksHere = () => marksAll().filter(m => (m.k === 'pen' && m.w < 0) || (m.lang || 'en') === window.CFI.lang);
+function anchorBox(a, w) {
+  const ar = a.getBoundingClientRect();
+  if (w >= 0) { const el = a.querySelector(`.w[data-w="${w}"]`); if (el) { const r = el.getBoundingClientRect(); return { x: r.left - ar.left, y: r.top - ar.top, u: r.height || 16 }; } }
+  return { x: 0, y: 0, u: a.offsetWidth / 100 };
+}
+function drawMarks() {
+  const v = $('#viewer'); if (!v || v.hidden) return;
+  const a = $('.annot', v), svg = $('.annosvg', v); if (!a || !svg) return;
+  a.querySelectorAll('.w.hl').forEach(el => { el.classList.remove('hl'); el.removeAttribute('title'); });
+  svg.setAttribute('width', a.offsetWidth); svg.setAttribute('height', a.offsetHeight); svg.setAttribute('viewBox', `0 0 ${a.offsetWidth} ${a.offsetHeight}`);
+  let paths = '';
+  for (const m of marksHere().sort((x, y) => (x.at || 0) - (y.at || 0))) {
+    if (m.k === 'hl') { for (let i = Math.min(m.a, m.b); i <= Math.max(m.a, m.b); i++) { const el = a.querySelector(`.w[data-w="${i}"]`); if (el) { el.classList.add('hl'); el.dataset.mid = m.id; el.title = pName(m.by); } } }
+    else if (m.k === 'pen' && m.pts) { const b = anchorBox(a, m.w); const d = m.pts.split(' ').map((q, i) => { const [x, y] = q.split(',').map(Number); return (i ? 'L' : 'M') + (b.x + x * b.u).toFixed(1) + ',' + (b.y + y * b.u).toFixed(1); }).join(''); paths += `<path d="${d}" data-mid="${m.id}"><title>${esc(pName(m.by))}</title></path>`; }
+  }
+  svg.innerHTML = paths + '<path class="live" d=""/>';
+  const other = marksAll().length - marksHere().length, tip = $('.anno-other', v);
+  if (tip) tip.textContent = other ? t('otherLang', other) : '';
+  a.classList.toggle('tooling', !!S.tool); a.dataset.tool = S.tool || '';
+}
+function saveMark(data) {
+  const id = `${viewT()}~${S.view}~${now().toString(36)}${rid(3)}`;
+  const m = Object.assign({ ev: S.view, team: viewT(), by: S.me.id, at: now(), lang: window.CFI.lang }, data);
+  S.marks = Object.assign({}, S.marks, { [id]: Object.assign({ id }, m) });
+  put(`rooms/${S.code}/marks/${id}`, m); drawMarks();
+}
+function delMark(id) { if (!id || !S.marks[id]) return; const n = Object.assign({}, S.marks); delete n[id]; S.marks = n; put(`rooms/${S.code}/marks/${id}`, null); drawMarks(); }
+function clearMarks() { if (!canAct()) return; const mine = marksHere().filter(m => m.by === S.me.id); if (!mine.length) return toast(t('noMarks')); mine.forEach(m => delMark(m.id)); toast(t('marksCleared')); }
+let annoDrag = null;
+document.addEventListener('pointerdown', e => {
+  if (!S.tool || !canAct()) return;
+  const a = e.target.closest && e.target.closest('#viewer .annot'); if (!a) return;
+  if (S.tool === 'erase') { const el = e.target.closest('[data-mid]'); if (el) { e.preventDefault(); delMark(el.dataset.mid); } return; }
+  e.preventDefault();
+  if (S.tool === 'hl') { const w = e.target.closest('.w'); if (!w) return; annoDrag = { k: 'hl', a: +w.dataset.w, b: +w.dataset.w, root: a }; previewHl(); }
+  else if (S.tool === 'pen') { const r = a.getBoundingClientRect(); annoDrag = { k: 'pen', root: a, pts: [[e.clientX - r.left, e.clientY - r.top]] }; }
+  try { a.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+});
+document.addEventListener('pointermove', e => {
+  const d = annoDrag; if (!d) return;
+  if (d.k === 'hl') { const el = document.elementFromPoint(e.clientX, e.clientY); const w = el && el.closest && el.closest('.w'); if (w && d.root.contains(w)) { d.b = +w.dataset.w; previewHl(); } }
+  else { const r = d.root.getBoundingClientRect(); const q = [e.clientX - r.left, e.clientY - r.top], l = d.pts[d.pts.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) > 2.5) { d.pts.push(q); const lv = d.root.querySelector('.annosvg .live'); if (lv) lv.setAttribute('d', d.pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('')); } }
+});
+document.addEventListener('pointerup', () => {
+  const d = annoDrag; if (!d) return; annoDrag = null;
+  d.root.querySelectorAll('.w.hlp').forEach(el => el.classList.remove('hlp'));
+  if (d.k === 'hl') { saveMark({ k: 'hl', a: Math.min(d.a, d.b), b: Math.max(d.a, d.b) }); return; }
+  if (d.pts.length < 4) { drawMarks(); return; }
+  if (d.pts.length > 160) d.pts = d.pts.filter((_, i) => i % Math.ceil(d.pts.length / 160) === 0);
+  // tie the stroke to the word nearest its middle, so it stays on the right words on any screen
+  const cx = d.pts.reduce((s, p) => s + p[0], 0) / d.pts.length, cy = d.pts.reduce((s, p) => s + p[1], 0) / d.pts.length, ar = d.root.getBoundingClientRect();
+  let best = -1, bd = 1e9;
+  d.root.querySelectorAll('.w').forEach(el => { const r = el.getBoundingClientRect(); const dd = Math.hypot(r.left + r.width / 2 - ar.left - cx, r.top + r.height / 2 - ar.top - cy); if (dd < bd) { bd = dd; best = +el.dataset.w; } });
+  if (bd > 120) best = -1;
+  const b = anchorBox(d.root, best);
+  saveMark({ k: 'pen', w: best, pts: d.pts.map(p => ((p[0] - b.x) / b.u).toFixed(2) + ',' + ((p[1] - b.y) / b.u).toFixed(2)).join(' ') });
+});
+function previewHl() { const d = annoDrag; d.root.querySelectorAll('.w.hlp').forEach(el => el.classList.remove('hlp')); for (let i = Math.min(d.a, d.b); i <= Math.max(d.a, d.b); i++) { const el = d.root.querySelector(`.w[data-w="${i}"]`); if (el) el.classList.add('hlp'); } }
+window.addEventListener('resize', () => { if (S.view) drawMarks(); });
 
 /* Sidebar */
 function renderSide(parts) {
@@ -1084,6 +1242,13 @@ document.addEventListener('click', e => {
   else if (a === 'ping') ping(d.ref);
   else if (a === 'suspect') { S.suspect = d.id; queue(); }
   else if (a === 'ask') ask(d.q);
+  else if (a === 'ord') { const p = cs().puzzles.find(x => x.id === d.p); const o = ordOf(p), i = +d.i, j = i + (+d.dir); if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; queue(); }
+  else if (a === 'ord-try') { const p = cs().puzzles.find(x => x.id === d.p); tryAnswer(d.p, ordOf(p).join(',')); }
+  else if (a === 'mul') { const k = d.p; S.mul = S.mul || {}; const st = new Set(S.mul[k] || []); st.has(+d.i) ? st.delete(+d.i) : st.add(+d.i); S.mul[k] = [...st]; queue(); }
+  else if (a === 'mul-try') { const sel = ((S.mul || {})[d.p] || []).slice().sort((x, y) => x - y); if (!sel.length) return toast(t('pickSome')); tryAnswer(d.p, sel.join(',')); }
+  else if (a === 'spot') { const p = cs().puzzles.find(x => x.id === d.p); tryAnswer(d.p, spotParts(p.text)[+d.i * 2 + 1], +d.i); }
+  else if (a === 'tool') { S.tool = S.tool === d.tool ? null : d.tool; syncTool(); }
+  else if (a === 'anno-clear') clearMarks();
   else if (a === 'choice') { const p = cs() && cs().puzzles.find(x => x.id === d.p); if (p) tryAnswer(d.p, p.opts[+d.i], +d.i); }
   else if (a === 'hint') openHint(d.p, +d.tier);
   else if (a === 'str-mode') { S.strMode = !S.strMode; S.strA = null; renderBoard(); }

@@ -114,6 +114,36 @@ select option{background:#2a1e17}
 .coach header{display:flex;align-items:baseline;gap:8px}.coach header b{font-family:var(--serif);font-size:17px}.coach header span{font-size:12px;color:#7a6a58;flex:1}.coach .lnk{color:#7a3a2a;font-size:13px}
 .coach p{margin:8px 0;font-size:14.5px;line-height:1.45}.coach .cbar{height:4px;background:rgba(0,0,0,.1);border-radius:2px;overflow:hidden;margin-top:6px}.coach .cbar i{display:block;height:100%;background:var(--red);transition:width .4s}
 .coach.min{width:auto;padding:6px;background:transparent;box-shadow:none;border:0}
+.anno{display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex:1 1 100%}
+.anno .tool{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:5px 10px;min-height:34px;font:600 13px var(--sans);cursor:pointer}
+.anno .tool:disabled{opacity:.45;cursor:default}.anno .tool.on{background:#f3ead6;color:#1d1511;border-color:#f3ead6}
+.anno .tool i{width:14px;height:14px;border-radius:3px;display:inline-block}.anno .hl i{background:#ffd84a}.anno .pen i{border:2px solid #d0352a;border-radius:50%}.anno .er i{background:linear-gradient(135deg,#f2a0a8 50%,#ddd 50%)}
+.anno-tip,.anno-other{color:var(--mute);margin-inline-start:4px}
+.annot{position:relative}.annosvg{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:3}
+.annosvg path{fill:none;stroke:#d0352a;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.annot[data-tool=erase] .annosvg path{pointer-events:stroke;cursor:pointer;stroke-width:3}.annot[data-tool=erase] .annosvg path:hover{stroke:#888}
+.annot.tooling{touch-action:none;user-select:none;-webkit-user-select:none}
+.annot[data-tool=hl] .w{cursor:text}.annot[data-tool=pen]{cursor:crosshair}.annot[data-tool=erase] .w.hl{cursor:pointer}
+.w.hl{background:rgba(255,214,40,.55);box-shadow:0 0 0 1px rgba(255,214,40,.55);border-radius:2px}.w.hlp{background:rgba(255,214,40,.35)}
+.phone .w.hl{color:#1d1511}
+/* new evidence types */
+.paper.scene{padding:14px}.scenesvg{width:100%;display:block;border-radius:4px;background:#222}
+.spot path{fill:#f2c230;stroke:#3a2a00;stroke-width:.3;cursor:pointer}.spot text{font:700 2.6px var(--sans);text-anchor:middle;fill:#1d1511;pointer-events:none}.spot.on path,.spot:hover path,.spot:focus path{fill:#fff27a}
+.spotlist{display:grid;gap:6px;margin:12px 0 0;padding:0;list-style:none}.spotlist li{display:grid;gap:2px;padding:6px 8px;border-radius:6px}.spotlist li.on{background:rgba(242,194,48,.25)}.spotlist b{font-size:14px}.spotlist span{font-size:14px}
+.paper.audio{font-family:var(--sans)}.au-head{display:grid;gap:2px;margin-bottom:10px}.au-head b{font-family:var(--serif);font-size:20px}.au-head span{color:#6a5a48;font-size:13px}
+.au-ctl{display:flex;gap:10px;align-items:center;direction:ltr}.wave{flex:1;height:44px;cursor:pointer;background:#2a2420;border-radius:6px}.wave rect{fill:#8fb39a}.wave .au-pos{fill:#f2c230}.au-t{font-family:var(--mono);font-size:13px;white-space:nowrap}
+.au-lines{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:4px}.au-lines li{display:grid;grid-template-columns:52px auto 1fr;gap:8px;align-items:baseline;padding:5px 8px;border-radius:6px;font-size:15px;opacity:.6;transition:opacity .3s,background .3s}
+.au-lines li.past{opacity:.85}.au-lines li.now{opacity:1;background:rgba(143,179,154,.25)}.au-lines time{font-family:var(--mono);font-size:12px;color:#6a5a48}.au-lines li.sfx span{font-style:italic;color:#5a4a3a}.au-lines li.sfx{grid-template-columns:52px 1fr}
+.paper.map .mapsvg{width:100%;display:block;background:#eef0ea}.mapsvg .road line{stroke:#b9a78a;stroke-width:1.6;stroke-linecap:round}.mapsvg .road.main line{stroke:#d9b36a;stroke-width:2.4}.mapsvg .road.rail line{stroke:#555;stroke-width:.7;stroke-dasharray:1.5 1}
+.mapsvg .road text{font:1.9px var(--sans);fill:#6a5a3a;text-anchor:middle}.mapsvg .water{fill:#a9c6dd}.mapsvg g circle{fill:#2b4a8a}.mapsvg g.mk circle{fill:#c0392b}.mapsvg g text{font:2.2px var(--sans);fill:#1d1511}
+.mscale{font-size:13px;color:#5a4a3a;margin:8px 0 0}
+html[lang=ar] .mapsvg g text,html[lang=ar] .mapsvg .road text{font-size:2.1px}.mapsvg g text{direction:ltr}
+/* new puzzle kinds */
+.ordl{list-style:none;padding:0;margin:8px 0 12px;display:grid;gap:6px;counter-reset:o}.ordl li{display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.05);border:1px solid rgba(0,0,0,.12);border-radius:6px;padding:6px 8px;counter-increment:o}
+.ordl li::before{content:counter(o);font-family:var(--mono);font-weight:700;width:22px;text-align:center}.ordl li span{flex:1}.ordl .btn{min-height:32px;padding:2px 10px;color:#2a2018;border-color:rgba(0,0,0,.25)}
+.opt.chk.on{background:#2a2018;color:#f3ead6}
+.spottxt{margin:8px 0;padding:10px 14px;border-inline-start:3px solid #b52a1e;background:rgba(0,0,0,.04);font-size:16px;line-height:1.9}
+.spotw{background:none;border:0;border-bottom:2px dotted #8a6a3a;padding:0 1px;font:inherit;color:inherit;cursor:pointer}.spotw:hover:not(:disabled){background:rgba(181,42,30,.12)}
 /* game layout */
 .top{display:flex;align-items:center;gap:14px 20px;padding:10px max(12px,2vw);border-bottom:1px solid var(--line);flex-wrap:wrap;background:rgba(14,10,8,.75);position:sticky;top:0;z-index:20;backdrop-filter:blur(6px)}
 .ctitle{display:grid}.ctitle b{font-family:var(--serif);font-size:19px;line-height:1.1}.ctitle span{font-size:13px;color:var(--mute)}
@@ -371,6 +401,12 @@ select option{background:#2a1e17}
 <script src="cases/trophy.ar.js"></script>
 <script src="cases/exam.js"></script>
 <script src="cases/exam.ar.js"></script>
+<script src="cases/oud.js"></script>
+<script src="cases/oud.ar.js"></script>
+<script src="cases/oasis.js"></script>
+<script src="cases/oasis.ar.js"></script>
+<script src="cases/lighthouse.js"></script>
+<script src="cases/lighthouse.ar.js"></script>
 <script src="cases/lantern.js"></script>
 <script src="cases/lantern.ar.js"></script>
 <script src="cases/kestrel.js"></script>

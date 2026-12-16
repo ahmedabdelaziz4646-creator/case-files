@@ -50,6 +50,7 @@
     // Choice answers are checked by position, so a translated option can never break a puzzle.
     const en = pick(c, 'en');
     (c.puzzles || []).forEach((p, i) => {
+      if (p.kind === 'spot') { p.ai = p.a; return; }
       if (p.kind !== 'choice') return;
       const e = en.puzzles[i];
       p.ai = typeof p.a === 'number' ? p.a : e.opts.indexOf(e.ans[0]);
