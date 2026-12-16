@@ -7,6 +7,9 @@ function localize() { CASES = window.CF.CASES.map(c => window.CF.resolve(c, wind
 localize();
 const tn = k => t('team_' + k);
 const dl = c => t('d' + c.level);
+const SND = n => window.CFS && window.CFS.play(n);
+const SND_ICON = { all: '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', fx: '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', off: '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' };
+const soundBtn = () => { const m = window.CFS ? window.CFS.mode : 'off'; return `<button class="langbtn sndbtn" data-act="sound" title="${esc(t('snd_' + m))}" aria-label="${esc(t('snd_' + m))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">${SND_ICON[m]}</svg></button>`; };
 const langBtn = () => `<button class="langbtn" data-act="lang" aria-label="${esc(t('langAria'))}" lang="${window.CFI.lang === 'ar' ? 'en' : 'ar'}">${t('langBtn')}</button>`;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -240,7 +243,7 @@ function createRoom() {
 }
 function leaveRoom() {
   for (const u of S.unsub) try { u(); } catch (e) { /* gone */ }
-  S.unsub = []; S.code = null; S.room = null; S.roomSeen = false; S.playersSeen = false; S.players = {}; S.facts = []; S.pins = {}; S.strings = {}; S.notes = {}; S.votes = {}; S.msgs = []; S.seenFacts = null; S.view = null; S.suspect = null; S.tab = 'evidence';
+  S.unsub = []; S.code = null; S.room = null; S.roomSeen = false; S.playersSeen = false; S.players = {}; S.facts = []; S.pins = {}; S.strings = {}; S.notes = {}; S.votes = {}; S.msgs = []; S.seenMsgs = null; S.seenFacts = null; S.coachOpened = null; S.coachSawBoard = false; S.coachHidden = false; S.chatSeen = null; S.view = null; S.suspect = null; S.tab = 'evidence';
   if (nroom) { try { nroom.leave(); } catch (e) { /* gone */ } nroom = null; nroomCode = null; }
   S.peers = []; closeViewer(true); $('#end').hidden = true;
 }
@@ -265,7 +268,7 @@ function enterRoom(code) {
   col('strings', a => { S.strings = Object.fromEntries(a.map(x => [x.id, x])); });
   col('notes', a => { S.notes = Object.fromEntries(a.map(x => [x.id, x])); });
   col('votes', a => { S.votes = Object.fromEntries(a.map(x => [x.id, x])); setTimeout(checkVotes); });
-  col('msgs', a => { S.msgs = a.sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-150); });
+  col('msgs', a => { S.msgs = a.sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-150); const seen = S.seenMsgs; S.seenMsgs = new Set(S.msgs.map(m => m.id)); if (seen && S.msgs.some(m => !seen.has(m.id) && m.by !== S.me.id && (isSpec() || m.team === myTeam()))) SND('blip'); });
   joinLive(code);
   render();
 }
@@ -298,7 +301,7 @@ async function joinLive(code) {
     nroom = r; nroomCode = code;
     r.onPeers(ch => { S.peers = ch.peers.filter(p => p.kind === 'viewer'); renderPresence(); });
     r.on('drag', m => { if (m.sameTab || !m.data) return; const d = m.data; if (d.team === viewT() && S.tab === 'board') moveTransient(String(d.ref), +d.x, +d.y); });
-    r.on('ping', m => { if (m.sameTab || !m.data) return; const d = m.data; if (d.team !== viewT()) return; const tt = evTitle(String(d.ref)); if (!tt) return; toast(t('wantsLook', String(d.name || t('teammate')).slice(0, 24), tt), { label: t('open'), fn: () => String(d.ref).startsWith('s:') ? (S.tab = 'talk', S.suspect = String(d.ref).slice(2), render()) : openEvidence(String(d.ref)) }); });
+    r.on('ping', m => { if (m.sameTab || !m.data) return; const d = m.data; if (d.team !== viewT()) return; const tt = evTitle(String(d.ref)); if (!tt) return; SND('bell'); toast(t('wantsLook', String(d.name || t('teammate')).slice(0, 24), tt), { label: t('open'), fn: () => String(d.ref).startsWith('s:') ? (S.tab = 'talk', S.suspect = String(d.ref).slice(2), render()) : openEvidence(String(d.ref)) }); });
     pres({});
   } catch (e) { console.warn('room', e); }
 }
@@ -315,6 +318,7 @@ function addFact(id, data) {
   if (S.facts.some(f => f.id === id)) return;
   const f = Object.assign({ team: viewT(), by: S.me.id, at: now() }, data);
   S.facts = S.facts.concat([Object.assign({ id }, f)]); tsCache.key = '';
+  factToasts();
   put(`rooms/${S.code}/facts/${id}`, f);
   queue();
 }
@@ -324,6 +328,7 @@ function factToasts() {
   for (const f of S.facts) {
     if (S.seenFacts.has(f.id)) continue;
     S.seenFacts.add(f.id);
+    factSound(f);
     if (f.by === (S.me && S.me.id)) continue;
     const T = viewT(), c = cs(); if (!c) continue;
     if (f.team === T) {
@@ -333,10 +338,16 @@ function factToasts() {
     } else if (S.room.mode === 'versus' && f.team === rival(T)) {
       if (f.k === 'power' && f.ref === 'freeze') toast(t('rivalFroze', tn(f.team)));
       else if (f.k === 'power' && f.ref === 'steal') toast(t('rivalStole', tn(f.team)));
-      else if (f.k === 'solve') toast(t('rivalSolved', tn(f.team)));
+      else if (f.k === 'solve') toast(t('rivalChapter', tn(f.team), chapterTxt(chapterOf(TS(f.team).solvedN))));
       else if (f.k === 'wrong') toast(t('rivalWrong', tn(f.team)));
     }
   }
+}
+
+function factSound(f) {
+  const T = viewT();
+  if (f.team === T) SND({ solve: 'stamp', ask: 'paper', miss: 'buzz', wrong: 'buzz', win: 'win', hint: 'type', power: 'tick' }[f.k] || '');
+  else if (S.room && S.room.mode === 'versus' && f.team === rival(T)) SND(f.k === 'power' ? 'alarm' : f.k === 'solve' ? 'rival' : f.k === 'win' ? 'lose' : '');
 }
 
 /* ---------------- render dispatch ---------------- */
@@ -351,8 +362,9 @@ function screenName() {
 function render() { S.screen = ''; refresh(new Set()); }
 function refresh(parts) {
   const scr = screenName();
+  if (window.CFS) window.CFS.mood(scr === 'game' && cs() && !winner() ? (cs().level || 2) : 0);
   if (scr !== S.screen) {
-    S.screen = scr;
+    S.screen = scr; window.scrollTo(0, 0);
     const app = $('#app');
     app.className = 'scr-' + scr;
     if (scr === 'profile') app.innerHTML = profileHTML();
@@ -363,6 +375,7 @@ function refresh(parts) {
     pres({});
   }
   if (scr === 'loading') $('#app').innerHTML = loadingHTML();
+  if (scr === 'lobby' && S.autoStart && S.autoStart === S.code && S.room && S.room.host === S.me.id && S.room.status === 'lobby') { S.autoStart = null; putRoom({ status: 'playing', startedAt: now(), paused: 0, pausedTotal: 0 }); }
   if (scr === 'lobby') keep($('#lobby'), () => { $('#lobby').innerHTML = lobbyHTML(); });
   if (scr === 'game') {
     renderTop();
@@ -370,6 +383,44 @@ function refresh(parts) {
     renderSide(parts);
     renderEnd();
   }
+  renderCoach(scr);
+}
+window.addEventListener('resize', () => { if (S.tab === 'team' && innerWidth > 1000 && S.screen === 'game') { S.tab = 'evidence'; queue(); } });
+/* Training coach: one step at a time, worked out from what the team has done so far. */
+function coachStep() {
+  const c = cs(), T = viewT(), ts = TS(T);
+  const pins = Object.keys(S.pins).filter(k => k.startsWith(T + '~'));
+  const cctv = c.evidence.find(e => e.type === 'cctv');
+  const p1 = c.puzzles[0], p2 = c.puzzles[1];
+  const steps = [
+    { k: 'read', done: S.coachOpened && S.coachOpened.size > 0, tab: 'evidence' },
+    { k: 'pin', done: pins.length > 0, tab: 'evidence' },
+    { k: 'board', done: S.coachSawBoard, tab: 'board' },
+    { k: 'puzzle', done: ts.done.has(p1.id), tab: 'puzzles' },
+    { k: 'cctv', done: !cctv || (S.coachOpened && S.coachOpened.has(cctv.id)), tab: 'evidence' },
+    { k: 'puzzle2', done: !p2 || ts.done.has(p2.id), tab: 'puzzles' },
+    { k: 'ask', done: [...ts.done].some(id => !c.puzzles.some(p => p.id === id)) && (!p2 || Object.values(c.questions).flat().filter(q => q.need && q.need.includes(p2.id)).every(q => ts.done.has(q.id))), tab: 'talk' },
+    { k: 'accuse', done: !!ts.win, tab: 'accuse' }
+  ];
+  const i = steps.findIndex(x => !x.done);
+  return { i: i < 0 ? steps.length : i, n: steps.length, step: steps[i] };
+}
+function renderCoach(scr) {
+  let el = $('#coach');
+  const c = scr === 'game' && cs();
+  if (!c || !c.tutorial || isSpec() || TS(viewT()).win) { if (el) el.remove(); return; }
+  if (S.view) (S.coachOpened = S.coachOpened || new Set()).add(S.view);
+  if (S.tab === 'board') S.coachSawBoard = true;
+  if (!el) { el = document.createElement('aside'); el.id = 'coach'; el.className = 'coach'; el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+  const { i, n, step } = coachStep();
+  const key = (step ? step.k : 'done') + S.coachHidden + window.CFI.lang + S.tab;
+  if (el.dataset.key === key) return; el.dataset.key = key;
+  if (S.coachHidden) { el.innerHTML = `<button class="btn sm" data-act="coach-hide">${t('coachShow')}</button>`; el.classList.add('min'); return; }
+  el.classList.remove('min');
+  el.innerHTML = `<header><b>${t('coachTitle')}</b><span>${t('coachStep', Math.min(i + 1, n), n)}</span><button class="lnk" data-act="coach-hide" aria-label="${t('coachHide')}">${t('coachHide')}</button></header>
+    <div class="cbar"><i style="width:${Math.round(i / n * 100)}%"></i></div>
+    <p>${t('coach_' + (step ? step.k : 'done'))}</p>
+    ${step && S.tab !== step.tab ? `<button class="btn sm" data-act="coach-go" data-tab="${step.tab}">${t('coachGo', t('tab_' + step.tab))}</button>` : ''}`;
 }
 /* Keep typed text and focus across a re-render. */
 function keep(el, fn) {
@@ -387,7 +438,7 @@ function keep(el, fn) {
 function profileHTML() {
   const me = S.me || S.backup || { name: '', av: 0 };
   return `<section class="hero"><div class="hero-in">
-  <div class="langrow">${langBtn()}</div><h1>${t('app')}</h1><p class="lede">${t('lede')}</p>
+  <div class="langrow">${soundBtn()}${langBtn()}</div><h1>${t('app')}</h1><p class="lede">${t('lede')}</p>
   <form class="card prof" data-form="profile">
     <label for="nick">${t('nickLabel')}</label>
     <input id="nick" name="nick" maxlength="20" required autocomplete="off" placeholder="${esc(t('nickPh'))}" value="${esc(me.name)}">
@@ -406,14 +457,16 @@ function deskArt() {
   </div>`;
 }
 function homeHTML() {
-  const live = CASES.filter(c => !c.soon);
-  return `<header class="hbar"><div class="logo">${t('app')}</div><div class="hbar-r">${langBtn()}<button class="me-chip" data-act="edit-profile">${face(AV[S.me.av | 0])}<span>${esc(S.me.name)}</span></button></div></header>
+  const live = CASES.filter(c => !c.soon && !c.tutorial);
+  const tut = CASES.find(c => c.tutorial);
+  return `<header class="hbar"><div class="logo">${t('app')}</div><div class="hbar-r">${soundBtn()}${langBtn()}<button class="me-chip" data-act="edit-profile">${face(AV[S.me.av | 0])}<span>${esc(S.me.name)}</span></button></div></header>
   ${S.local && S.ready ? `<div class="banner">${t('bannerLocal')}</div>` : ''}
   ${readOnly ? `<div class="banner">${t('bannerRO')}</div>` : ''}
   <section class="home">
     <div class="pickcase">
+      ${tut ? `<div class="tutcard"><div><b>${t('tutHead')}</b><span>${t('tutText')}</span></div><button class="btn" data-act="tutorial">${t('tutBtn')}</button></div>` : ''}
       <h2>${t('pickCase')}</h2>
-      <div class="cases">${CASES.map(c => caseCard(c)).join('')}</div>
+      <div class="cases">${live.map(c => caseCard(c)).join('')}</div>
     </div>
     <aside class="start">
       <div class="card">
@@ -432,7 +485,8 @@ function homeHTML() {
       </form>
       <div class="card"><h3>${t('openRooms')}</h3><div id="roomlist"><p class="small">${t('loading')}</p></div></div>
     </aside>
-  </section>`;
+  </section>
+  <div class="mcreate"><span>${esc((live.find(c => c.id === S.pick.caseId) || live[0]).title)}<em>${S.pick.mode === 'coop' ? t('oneTeam') : t('twoTeams')}</em></span><button class="btn" data-act="create">${t('createRoom')}</button></div>`;
 }
 function caseCard(c) {
   const on = S.pick.caseId === c.id;
@@ -461,7 +515,7 @@ function lobbyHTML() {
   const teams = r.mode === 'versus' ? ['A', 'B', 'S'] : ['A', 'S'];
   const live = CASES.filter(x => !x.soon);
   const canStart = playersOf('A').length && (r.mode !== 'versus' || playersOf('B').length);
-  return `<header class="hbar"><div class="logo">${t('app')}</div><div class="hbar-r">${langBtn()}<button class="btn ghost" data-act="home">${t('leaveRoom')}</button></div></header>
+  return `<header class="hbar"><div class="logo">${t('app')}</div><div class="hbar-r">${soundBtn()}${langBtn()}<button class="btn ghost" data-act="home">${t('leaveRoom')}</button></div></header>
   <section class="lobby">
     <div class="lob-l">
       <div class="codebox"><span>${t('roomCode')}</span><b>${esc(r.code)}</b><button class="btn ghost sm" data-act="copy-code">${window.CF_WEB ? t('copyLink') : t('copyCode')}</button></div>
@@ -505,20 +559,29 @@ function renderTop() {
     <div class="stat"><span>${t('score')}</span><b id="score">${ts.score}</b></div>
     <div class="progs">
       ${progRow(vs ? tn(T) : t('progress'), ts.prog, TEAMS[T].c, true)}
-      ${vs ? progRow(tn(rival(T)), ri.prog, TEAMS[rival(T)].c, false) : ''}
+      ${vs ? (isSpec() ? progRow(tn(rival(T)), ri.prog, TEAMS[rival(T)].c, false) : roughRow(rival(T), ri)) : ''}
     </div>
     ${vs && !isSpec() ? `<div class="powers"><span>${t('powerups')} <b>${ts.avail}</b></span>
       <button class="btn sm" data-act="power" data-k="freeze" ${ts.avail && canAct() ? '' : 'disabled'} title="${esc(t('freezeT'))}">${t('freeze')}</button>
       <button class="btn sm" data-act="power" data-k="steal" ${ts.avail && canAct() && stealable(T) ? '' : 'disabled'} title="${esc(t('stealT'))}">${t('steal')}</button></div>` : ''}
     ${isSpec() ? `<div class="seg watch">${(vs ? ['A', 'B'] : ['A']).map(tm => `<button data-act="watch" data-t="${tm}" class="${T === tm ? 'on' : ''}">${esc(t('watchX', vs ? tn(tm) : t('theTeam')))}</button>`).join('')}<button data-act="team" data-t="${T}">${t('joinThis')}</button></div>` : ''}
-    <div class="topbtns">${langBtn()}${host ? `<button class="btn ghost sm" data-act="pause">${r.paused ? t('resume') : t('pause')}</button>` : ''}<button class="btn ghost sm" data-act="home">${t('leave')}</button></div>`;
+    <div class="topbtns">${soundBtn()}${langBtn()}${host ? `<button class="btn ghost sm" data-act="pause">${r.paused ? t('resume') : t('pause')}</button>` : ''}<button class="btn ghost sm" data-act="home">${t('leave')}</button></div>`;
   const pend = Object.fromEntries(cs().puzzles.map(p => [p.id, 1]));
   const openPz = c.puzzles.filter(p => !ts.done.has(p.id) && p.need.every(ts.have)).length;
-  $('#tabs').innerHTML = TABS.map(k => `<button data-act="tab" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${t('tab_' + k)}${k === 'evidence' ? ` <em>${ts.ev.size}/${c.evidence.length}</em>` : k === 'puzzles' && openPz ? ` <em class="hot">${openPz}</em>` : ''}</button>`).join('') + (isSpec() ? `<span class="specnote">${t('spectating')}</span>` : '');
+  $('#tabs').innerHTML = TABS.map(k => `<button data-act="tab" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${t('tab_' + k)}${k === 'evidence' ? ` <em>${ts.ev.size}/${c.evidence.length}</em>` : k === 'puzzles' && openPz ? ` <em class="hot">${openPz}</em>` : ''}</button>`).join('') + `<button data-act="tab" data-tab="team" class="mobonly ${S.tab === 'team' ? 'on' : ''}">${t('tab_team')}${unreadChat() ? ` <em class="hot">${unreadChat()}</em>` : ''}</button>` + (isSpec() ? `<span class="specnote">${t('spectating')}</span>` : '');
+  $('#app').classList.toggle('teamtab', S.tab === 'team');
+  const tb = $('#tabs'), on = $('#tabs .on'); if (tb && on && tb.scrollWidth > tb.clientWidth) { const r = on.getBoundingClientRect(), R = tb.getBoundingClientRect(); if (r.left < R.left || r.right > R.right) tb.scrollLeft += r.left < R.left ? r.left - R.left - 16 : r.right - R.right + 16; }
   void pend;
   const ov = $('#pausedov'); ov.hidden = !r.paused; const rb = $('#resumebtn'); if (rb) rb.hidden = !host;
 }
+const chatList = () => S.msgs.filter(m => isSpec() ? true : m.team === myTeam());
+function unreadChat() { const n = chatList().filter(m => m.by !== S.me.id).length; if (S.tab === 'team' || S.chatSeen == null) { S.chatSeen = n; return 0; } return Math.max(0, n - S.chatSeen); }
 function progRow(label, v, col, mine) { return `<div class="prog ${mine ? 'mine' : ''}"><span>${esc(label)}</span><div class="bar"><i style="width:${v}%;background:${col}"></i></div><b>${v}%</b></div>`; }
+/* Race mode: the rival team's progress is shown only as the chapter they have reached. */
+const chapters = () => cs().puzzles.length + 1;
+const chapterOf = n => Math.min(n + 1, chapters());
+const chapterTxt = n => n >= chapters() ? t('chFinal') : t('chN', n, chapters());
+function roughRow(tm, v) { return `<div class="prog rough"><span>${esc(tn(tm))}</span><b><i style="background:${TEAMS[tm].c}"></i>${esc(v.win ? t('chDone') : chapterTxt(chapterOf(v.solvedN)))}</b></div>`; }
 function stealable(T) { const a = TS(T), b = TS(rival(T)); return cs().evidence.find(e => b.ev.has(e.id) && !a.ev.has(e.id)); }
 
 function renderPane(parts) {
@@ -526,6 +589,7 @@ function renderPane(parts) {
   const t = S.tab;
   if (t === 'board' && pane.dataset.tab === 'board' && $('#board')) { renderBoard(); return; }
   pane.dataset.tab = t;
+  if (t === 'team') { pane.innerHTML = ''; return; }
   keep(pane, () => {
     if (t === 'evidence') pane.innerHTML = evidenceHTML();
     else if (t === 'board') { pane.innerHTML = boardShell(); renderBoard(); }
@@ -573,7 +637,7 @@ const pinnedBy = ref => !!S.pins[viewT() + '~' + ref];
 /* Evidence viewer */
 function openEvidence(id) {
   const c = cs(), e = c.evidence.find(x => x.id === id); if (!e || !TS(viewT()).ev.has(id)) return;
-  S.view = id; pres({ ev: id });
+  S.view = id; pres({ ev: id }); SND('paper'); (S.coachOpened = S.coachOpened || new Set()).add(id); renderCoach(S.screen);
   const v = $('#viewer');
   v.innerHTML = `<div class="vbox" role="dialog" aria-modal="true" aria-label="${esc(e.title)}">
     <header><span class="tab">${typeIcon(e.type)}${TL(e.type)}</span><h2>${esc(e.title)}</h2>
@@ -915,6 +979,7 @@ function renderPresence() {
 function feedItems(T) {
   const c = cs(), out = [], start = S.room.startedAt || 0, vs = S.room.mode === 'versus';
   const rel = at => Math.max(0, (at || 0) - start);
+  let rN = 0;
   for (const f of S.facts) {
     if (f.team === T) {
       const who = pName(f.by);
@@ -927,7 +992,7 @@ function feedItems(T) {
       else if (f.k === 'power') out.push({ rel: rel(f.at), text: f.ref === 'freeze' ? t('fPowerF', who) : t('fPowerS', who), cls: 'good' });
     } else if (vs && f.team === rival(T)) {
       const n = tn(f.team);
-      if (f.k === 'solve') out.push({ rel: rel(f.at), text: t('rSolved', n), cls: 'rival' });
+      if (f.k === 'solve') out.push({ rel: rel(f.at), text: t('rChapter', n, chapterTxt(chapterOf(++rN))), cls: 'rival' });
       else if (f.k === 'power') out.push({ rel: rel(f.at), text: f.ref === 'freeze' ? t('rFroze', n) : t('rStole', n), cls: 'rival' });
       else if (f.k === 'wrong') out.push({ rel: rel(f.at), text: t('rWrong', n), cls: 'rival' });
       else if (f.k === 'win') out.push({ rel: rel(f.at), text: t('rWin', n), cls: 'rival' });
@@ -1001,6 +1066,9 @@ document.addEventListener('click', e => {
   else if (a === 'pick-case') { S.pick.caseId = d.id; render(); }
   else if (a === 'pick-mode') { S.pick.mode = d.m; render(); }
   else if (a === 'create') createRoom();
+  else if (a === 'tutorial') { const tc = CASES.find(c => c.tutorial); if (!tc) return; S.pick = Object.assign({}, S.pick, { mode: 'coop', caseId: tc.id }); S.autoStart = true; createRoom(); S.autoStart = S.code; }
+  else if (a === 'coach-go') { S.tab = d.tab; pres({ tab: S.tab }); queue(); }
+  else if (a === 'coach-hide') { S.coachHidden = !S.coachHidden; queue(); }
   else if (a === 'open-room') enterRoom(d.code);
   else if (a === 'home') { leaveRoom(); history.replaceState(null, '', location.pathname + location.search); render(); }
   else if (a === 'copy-code') { const txt = window.CF_WEB ? location.origin + location.pathname + '#room-' + S.code : S.code; navigator.clipboard.writeText(txt).then(() => toast(window.CF_WEB ? t('linkCopied') : t('codeCopied')), () => toast(window.CF_WEB ? t('linkIs') + txt : t('codeIs') + S.code)); }
@@ -1025,6 +1093,7 @@ document.addEventListener('click', e => {
   else if (a === 'end-close') $('#end').hidden = true;
   else if (a === 'show-end') renderEnd(true);
   else if (a === 'again') playAgain();
+  else if (a === 'sound') { window.CFS && window.CFS.cycle(); document.querySelectorAll('.sndbtn').forEach(b => { b.outerHTML = soundBtn(); }); toast(t('snd_' + window.CFS.mode)); }
   else if (a === 'lang') setLang(window.CFI.lang === 'ar' ? 'en' : 'ar');
 });
 document.addEventListener('change', e => {
