@@ -1302,5 +1302,13 @@ setInterval(() => {
   if (expired) queue();
 }, 1000);
 
+// The admin page has no visible link: tap the game's title 5 times in a row to open it.
+let titleTaps = [];
+document.addEventListener('click', e => {
+  if (!e.target.closest('h1, .logo')) { titleTaps = []; return; }
+  const t0 = now(); titleTaps = titleTaps.filter(x => t0 - x < 2500).concat(t0);
+  if (titleTaps.length >= 5) { titleTaps = []; location.href = '/admin'; }
+});
+
 boot();
 }

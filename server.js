@@ -35,12 +35,16 @@ prune(); setInterval(prune, 6 * 3600 * 1000);
 const SEG = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
 const validPath = (p, parity) => typeof p === 'string' && p.length < 1000 && p.split('/').every(s => SEG.test(s) && s !== '.' && s !== '..') && p.split('/').length % 2 === parity;
 
+const clients = new Set();
+const admin = require('./admin')({ getStore: () => store, clients, DATA_DIR, PUB });
+
 /* ---------- static files ---------- */
 const BUILD = Date.now().toString(36);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
+  if (admin.handle(req, res, url)) return;
   let file = url.pathname === '/' ? '/index.html' : url.pathname;
   file = path.normalize(file).replace(/^(\.\.[/\\])+/, '');
   const full = path.join(PUB, file);
@@ -57,7 +61,6 @@ const server = http.createServer((req, res) => {
 /* ---------- realtime ---------- */
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
 let peerN = 0;
-const clients = new Set();
 
 function docsIn(col) {
   const n = col.split('/').length + 1, pre = col + '/';
@@ -107,6 +110,7 @@ wss.on('connection', ws => {
   ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
     if (ws.tokens-- <= 0) return; // rate limit
+    admin.touch(ws);
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
     const ack = (ok, err) => m.rid != null && send(ws, { t: 'ack', rid: m.rid, ok, err });
@@ -138,16 +142,16 @@ wss.on('connection', ws => {
         const name = String(m.room || '').slice(0, 48);
         if (!/^[a-z0-9][a-z0-9_.-]*$/.test(name)) return;
         const prev = ws.room; ws.room = name; ws.presence = {};
-        broadcastPeers(prev); broadcastPeers(name); ack(true);
+        admin.track(ws); broadcastPeers(prev); broadcastPeers(name); ack(true);
         break;
       }
-      case 'leave': { const prev = ws.room; ws.room = null; broadcastPeers(prev); break; }
+      case 'leave': { const prev = ws.room; ws.room = null; admin.end(ws); broadcastPeers(prev); break; }
       case 'presence': {
         if (!m.data || typeof m.data !== 'object') return;
         const merged = Object.assign({}, ws.presence, m.data);
         for (const k of Object.keys(merged)) if (merged[k] === null) delete merged[k];
         if (JSON.stringify(merged).length > 4096) return;
-        ws.presence = merged; broadcastPeers(ws.room);
+        ws.presence = merged; admin.track(ws); broadcastPeers(ws.room);
         break;
       }
       case 'emit': {
@@ -158,11 +162,11 @@ wss.on('connection', ws => {
       }
     }
   });
-  ws.on('close', () => { clients.delete(ws); for (const s of ws.subs.values()) if (s.timer) clearTimeout(s.timer); broadcastPeers(ws.room); });
+  ws.on('close', () => { clients.delete(ws); admin.end(ws); for (const s of ws.subs.values()) if (s.timer) clearTimeout(s.timer); broadcastPeers(ws.room); });
 });
 // refill rate-limit tokens and drop dead sockets
 setInterval(() => { for (const ws of clients) ws.tokens = Math.min(240, ws.tokens + 60); }, 1000);
 setInterval(() => { for (const ws of clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; try { ws.ping(); } catch (e) { /* closed */ } } }, 30000);
 
 server.listen(PORT, () => console.log('Case Files listening on ' + PORT + ', data in ' + DB_FILE));
-process.on('SIGTERM', () => { try { fs.writeFileSync(DB_FILE, JSON.stringify(store)); } catch (e) { /* ignore */ } process.exit(0); });
+process.on('SIGTERM', () => { try { fs.writeFileSync(DB_FILE, JSON.stringify(store)); } catch (e) { /* ignore */ } for (const ws of clients) admin.end(ws); admin.flush(); process.exit(0); });

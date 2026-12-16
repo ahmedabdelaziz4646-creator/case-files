@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Case Files · Admin</title>
+<style>
+:root{color-scheme:dark;--desk:#1d1511;--panel:rgba(20,14,11,.78);--ink:#efe7d6;--mute:#b3a493;--line:rgba(239,231,214,.14);--red:#d8402f;--ok:#7fbf7f;--warn:#e6b85c;--bad:#e2795f;--serif:Georgia,'Times New Roman',serif;--sans:system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;color:var(--ink);font:15px/1.5 var(--sans);background:var(--desk);background-image:radial-gradient(120% 80% at 50% 0%,#33241b 0%,var(--desk) 60%,#120c09 100%);background-attachment:fixed}
+header{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 20px;background:rgba(18,12,9,.92);border-bottom:1px solid var(--line);backdrop-filter:blur(4px)}
+h1{font:700 20px var(--serif);margin:0;letter-spacing:.02em}h1 span{color:var(--mute);font-weight:400}
+h2{font:700 17px var(--serif);margin:0 0 12px;display:flex;gap:10px;align-items:baseline}h2 small{font:400 13px var(--sans);color:var(--mute)}
+main{max-width:1180px;margin:0 auto;padding:20px;display:grid;gap:20px}
+.hr{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--mute)}
+a.btn,button.btn{background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--ink);padding:6px 12px;min-height:34px;font:500 13px var(--sans);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn:hover{background:rgba(255,255,255,.06)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.tile b{display:block;font:700 28px var(--serif);font-variant-numeric:tabular-nums}.tile span{font-size:13px;color:var(--mute)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid rgba(239,231,214,.07);vertical-align:top}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}.nw{white-space:nowrap}
+tr.room{cursor:pointer}tr.room:hover td{background:rgba(255,255,255,.03)}tr.room.open td{background:rgba(255,255,255,.05)}
+.mute{color:var(--mute)}.sm{font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:6px;margin:2px 8px 2px 0;white-space:nowrap}
+.dot{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font:700 11px var(--sans);color:#1d1511;flex:none}
+.on{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;box-shadow:0 0 0 3px rgba(127,191,127,.2)}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.tag.ok{color:var(--ok);border-color:rgba(127,191,127,.4)}.tag.play{color:var(--warn);border-color:rgba(230,184,92,.4)}.tag.lob{color:var(--mute)}.tag.vs{color:#9cc3e6;border-color:rgba(156,195,230,.4)}
+.bar{width:90px;height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;display:inline-block;vertical-align:middle;margin-right:6px}.bar i{display:block;height:100%;background:var(--warn)}
+.tl{list-style:none;margin:0;padding:6px 0 4px;display:grid;gap:4px}
+.tl li{display:grid;grid-template-columns:150px 1fr;gap:10px;font-size:13px}
+.tl time{color:var(--mute);font-variant-numeric:tabular-nums}
+.det td{background:rgba(0,0,0,.22);padding:10px 16px 14px}
+.live{display:grid;gap:10px}.liverow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(239,231,214,.07)}.liverow:last-child{border:0}
+.empty{color:var(--mute);font-size:14px;padding:6px 0}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
+input[type=search]{font:14px var(--sans);color:var(--ink);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-height:34px;width:220px}
+select{font:14px var(--sans);color:var(--ink);background:#2a1e17;border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:34px}
+.more{margin-top:10px}
+@media (max-width:640px){header{padding:10px 14px}h1 span,#upd{display:none}main{padding:12px;gap:14px}section{padding:14px}.tl li{grid-template-columns:1fr;gap:0}.tl li+li{margin-top:6px}.hide-sm{display:none}
+ .scroll table thead{display:none}.scroll table,.scroll tbody,.scroll tr,.scroll td{display:block;width:100%}
+ .scroll tr{padding:10px 0;border-bottom:1px solid var(--line)}.scroll td{border:0;padding:2px 0}.scroll td.hide-sm{display:none}
+ .scroll td[data-l]::before{content:attr(data-l) ': ';color:var(--mute);font-size:12px}.scroll td[data-l]>div{display:inline-block;margin-right:10px}
+ .det td{padding:10px 12px;border-radius:8px}tr.room.open td{background:transparent}input[type=search]{width:100%}}
+</style>
+</head>
+<body>
+<header><h1>Case Files <span>· Admin</span></h1><div class="hr"><span id="upd">Loading…</span><button class="btn" id="ref">Refresh</button><a class="btn" href="/">Game</a><a class="btn" href="/admin/logout">Sign out</a></div></header>
+<main id="app"><p class="empty">Loading…</p></main>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const COLORS = ['#e6b85c', '#9cc3e6', '#e2795f', '#7fbf7f', '#c9a2e0', '#e7d08a', '#8fd3c7', '#f0a3b5', '#b8c48a', '#d6b77c'];
+const LEVEL = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
+let D = null, open = new Set(), showRooms = 25, showLog = 40, q = '', fStatus = '';
+
+const dt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const tm = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const when = t => t ? dt.format(new Date(t)) : '—';
+function ago(t) {
+  if (!t) return '—';
+  const s = Math.max(0, (D.now - t) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+  return Math.floor(s / 86400) + ' d ago';
+}
+function dur(ms) {
+  if (!ms || ms < 0) return '—';
+  const m = Math.round(ms / 60000);
+  if (m < 1) return '<1 min';
+  if (m < 60) return m + ' min';
+  return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+}
+const color = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+const who = (name, id, extra = '') => `<span class="chip"><span class="dot" style="background:${color(id)}">${esc((name || '?').trim().charAt(0).toUpperCase() || '?')}</span>${esc(name || 'Unnamed')}${extra}</span>`;
+const caseOf = id => (D.cases && D.cases[id]) || { title: id || '—', puzzles: {}, questions: {}, suspects: {} };
+
+function teamStats(r, T) {
+  const c = caseOf(r.caseId), ev = r.events.filter(e => e.team === T);
+  const solved = new Set(ev.filter(e => e.k === 'solve').map(e => e.ref));
+  const win = ev.find(e => e.k === 'win');
+  return { solved: solved.size, total: Object.keys(c.puzzles).length || 1, hints: ev.filter(e => e.k === 'hint').length, wrong: ev.filter(e => e.k === 'wrong').length, win };
+}
+function statusTag(r) {
+  const wins = r.events.filter(e => e.k === 'win');
+  if (wins.length) return `<span class="tag ok">Solved</span>`;
+  if (r.status === 'playing') return `<span class="tag play">Playing</span>`;
+  if (r.status === 'ended') return `<span class="tag lob">Closed</span>`;
+  return `<span class="tag lob">Lobby</span>`;
+}
+function playTime(r) {
+  const win = r.events.find(e => e.k === 'win');
+  if (!r.startedAt) return '—';
+  return dur((win ? win.at : r.last) - r.startedAt);
+}
+function evText(r, e) {
+  const c = caseOf(r.caseId);
+  switch (e.k) {
+    case 'solve': return `solved the puzzle <b>${esc(c.puzzles[e.ref] || e.ref)}</b>`;
+    case 'hint': return `opened hint ${e.tier || ''} on <b>${esc(c.puzzles[e.ref] || e.ref)}</b>`;
+    case 'ask': return `questioned a suspect: “${esc(c.questions[e.ref] || e.ref)}”`;
+    case 'miss': return `entered a wrong answer on <b>${esc(c.puzzles[e.ref] || e.ref)}</b>`;
+    case 'wrong': { const s = String(e.guess || '').split('|')[0]; return `made a <b style="color:var(--bad)">wrong accusation</b>${s ? ' (' + esc(c.suspects[s] || s) + ')' : ''}`; }
+    case 'win': return `<b style="color:var(--ok)">named the culprit and closed the case</b>`;
+    case 'power': return `used the power-up <b>${esc(e.ref)}</b>`;
+    case 'steal': return `stole a clue`;
+    default: return esc(e.k);
+  }
+}
+
+function render() {
+  if (!D) return;
+  const day = 86400000, rooms = D.rooms, sess = D.sessions;
+  const liveRooms = Object.entries(D.live);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const people7 = new Set(sess.filter(s => (s.end || s.last) > D.now - 7 * day).map(s => s.pid));
+  for (const r of rooms) for (const p of r.players) if (p.at > D.now - 7 * day) people7.add(p.id);
+  const gamesToday = rooms.filter(r => r.created >= +today).length;
+  const solved = rooms.filter(r => r.events.some(e => e.k === 'win')).length;
+
+  // Players, grouped by their device id; the newest name wins.
+  const P = {};
+  const pl = (id, name, t) => { const p = P[id] || (P[id] = { id, name: '', nameAt: 0, rooms: new Set(), cases: new Set(), last: 0, time: 0, first: Infinity }); if (name && t >= p.nameAt) { p.name = name; p.nameAt = t; } p.last = Math.max(p.last, t); p.first = Math.min(p.first, t); return p; };
+  for (const r of rooms) for (const x of r.players) { const p = pl(x.id, x.name, x.at); p.rooms.add(r.code); if (r.caseId) p.cases.add(r.caseId); }
+  for (const s of sess) { const p = pl(s.pid, s.name, s.end || s.last || s.start); p.time += Math.max(0, (s.end || s.last || s.start) - s.start); p.first = Math.min(p.first, s.start); }
+  const onlineIds = new Set(liveRooms.flatMap(([, l]) => l.map(x => x.pid)));
+  const players = Object.values(P).sort((a, b) => (onlineIds.has(b.id) - onlineIds.has(a.id)) || b.last - a.last);
+
+  const roomsF = rooms.filter(r => {
+    if (fStatus === 'solved' && !r.events.some(e => e.k === 'win')) return false;
+    if (fStatus === 'playing' && (r.status !== 'playing' || r.events.some(e => e.k === 'win'))) return false;
+    if (fStatus === 'lobby' && r.status !== 'lobby') return false;
+    if (!q) return true;
+    const hay = [r.code, caseOf(r.caseId).title, ...r.players.map(p => p.name)].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+
+  $('#app').innerHTML = `
+  <div class="tiles">
+    <div class="tile"><b>${onlineIds.size}</b><span>playing right now</span></div>
+    <div class="tile"><b>${D.connections}</b><span>people with the site open</span></div>
+    <div class="tile"><b>${gamesToday}</b><span>games started today</span></div>
+    <div class="tile"><b>${people7.size}</b><span>players in the last 7 days</span></div>
+    <div class="tile"><b>${solved}<span class="mute" style="font-size:16px"> / ${rooms.length}</span></b><span>games solved / all games</span></div>
+  </div>
+
+  <section><h2>Playing now <small>${liveRooms.length ? liveRooms.length + ' room' + (liveRooms.length > 1 ? 's' : '') : ''}</small></h2>
+    <div class="live">${liveRooms.length ? liveRooms.map(([code, list]) => { const r = rooms.find(x => x.code === code) || {}; return `<div class="liverow"><span class="on"></span><b>${esc(caseOf(r.caseId).title)}</b><span class="tag">${esc(code)}</span>${r.mode === 'versus' ? '<span class="tag vs">Race</span>' : ''}<span>${list.map(x => who(x.name, x.pid, x.tab ? ` <span class="mute sm">· ${esc(x.tab)}</span>` : '')).join('')}</span><span class="mute sm">since ${tm.format(new Date(Math.min(...list.map(x => x.since))))}</span></div>`; }).join('') : '<p class="empty">Nobody is in a game right now.</p>'}</div>
+  </section>
+
+  <section><h2>Games <small>newest activity first · tap a game to see what happened</small></h2>
+    <div class="tools"><input type="search" id="q" placeholder="Search case, player or code" value="${esc(q)}"><select id="fs"><option value="">All games</option><option value="playing" ${fStatus === 'playing' ? 'selected' : ''}>Playing</option><option value="solved" ${fStatus === 'solved' ? 'selected' : ''}>Solved</option><option value="lobby" ${fStatus === 'lobby' ? 'selected' : ''}>Lobby</option></select></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Started</th><th>Case</th><th>Players</th><th>Progress</th><th>Status</th><th class="hide-sm">Play time</th><th class="hide-sm">Last activity</th></tr></thead>
+      <tbody>${roomsF.slice(0, showRooms).map(r => roomRow(r, onlineIds)).join('') || '<tr><td colspan="7" class="empty">No games yet.</td></tr>'}</tbody>
+    </table></div>
+    ${roomsF.length > showRooms ? `<button class="btn more" data-more="rooms">Show more (${roomsF.length - showRooms} left)</button>` : ''}
+  </section>
+
+  <section><h2>Players <small>${players.length} in total</small></h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Player</th><th>Games</th><th>Cases played</th><th class="hide-sm">Time online</th><th class="hide-sm">First seen</th><th>Last seen</th></tr></thead>
+      <tbody>${players.map(p => `<tr><td>${who(p.name, p.id, onlineIds.has(p.id) ? ' <span class="on" title="Online"></span>' : '')}</td><td class="n" data-l="Games">${p.rooms.size}</td><td class="sm" data-l="Cases">${[...p.cases].map(id => esc(caseOf(id).title)).join(', ') || '—'}</td><td class="n hide-sm">${dur(p.time)}</td><td class="nw sm hide-sm">${p.first < Infinity ? when(p.first) : '—'}</td><td class="nw sm" data-l="Last seen">${onlineIds.has(p.id) ? '<b style="color:var(--ok)">Online now</b>' : ago(p.last)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No players yet.</td></tr>'}</tbody>
+    </table></div>
+    <p class="mute sm" style="margin:10px 0 0">A player is one browser or phone. If someone plays on two devices they show twice.</p>
+  </section>
+
+  <section><h2>Visit log <small>each time someone was in a game room</small></h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Player</th><th>Case</th><th>Joined</th><th>Left</th><th>Stayed</th></tr></thead>
+      <tbody>${sess.slice().reverse().slice(0, showLog).map(s => { const r = rooms.find(x => x.code === s.room); const live = !s.end; return `<tr><td>${who(s.name, s.pid)}</td><td class="sm">${esc(r ? caseOf(r.caseId).title : '—')} <span class="mute">${esc(s.room)}</span></td><td class="nw sm" data-l="Joined">${when(s.start)}</td><td class="nw sm" data-l="Left">${live ? '<b style="color:var(--ok)">still here</b>' : when(s.end)}</td><td class="n" data-l="Stayed">${dur((s.end || D.now) - s.start)}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">Nothing logged yet. Visits are recorded from now on.</td></tr>'}</tbody>
+    </table></div>
+    ${sess.length > showLog ? `<button class="btn more" data-more="log">Show more</button>` : ''}
+  </section>`;
+}
+
+function roomRow(r, onlineIds) {
+  const c = caseOf(r.caseId), isOpen = open.has(r.code);
+  const teams = r.mode === 'versus' ? ['A', 'B'] : ['A'];
+  const prog = teams.map(T => { const s = teamStats(r, T); return `<div class="nw sm"><span class="bar"><i style="width:${Math.round(s.solved / s.total * 100)}%"></i></span>${s.solved}/${s.total}${r.mode === 'versus' ? ' <span class="mute">team ' + T + '</span>' : ''}</div>`; }).join('');
+  const pls = r.players.slice().sort((a, b) => a.at - b.at).map(p => who(p.name, p.id, onlineIds.has(p.id) && D.live[r.code] && D.live[r.code].some(x => x.pid === p.id) ? ' <span class="on"></span>' : '')).join('');
+  const row = `<tr class="room ${isOpen ? 'open' : ''}" data-room="${esc(r.code)}"><td class="nw sm" data-l="Started">${when(r.created)}</td><td><b>${esc(c.title)}</b><div class="mute sm">${esc(LEVEL[c.level] || '')}${r.mode === 'versus' ? ' · <span class="tag vs">Race</span>' : ''} · ${esc(r.code)}</div></td><td>${pls || '<span class="mute">—</span>'}</td><td data-l="Progress">${prog}</td><td data-l="Status">${statusTag(r)}</td><td class="n hide-sm">${playTime(r)}</td><td class="nw sm hide-sm">${ago(r.last)}</td></tr>`;
+  if (!isOpen) return row;
+  const name = id => { const p = r.players.find(x => x.id === id); return p ? p.name : 'Someone'; };
+  const stats = teams.map(T => { const s = teamStats(r, T); return `${r.mode === 'versus' ? '<b>Team ' + T + ':</b> ' : ''}${s.solved} of ${s.total} puzzles, ${s.hints} hint${s.hints === 1 ? '' : 's'}, ${s.wrong} wrong accusation${s.wrong === 1 ? '' : 's'}${s.win ? ', solved at ' + tm.format(new Date(s.win.at)) : ''}`; }).join('<br>');
+  const tl = [{ at: r.created, txt: `<b>${esc(name(r.host))}</b> opened the room` }];
+  if (r.startedAt) tl.push({ at: r.startedAt, txt: 'The game started' });
+  for (const e of r.events) tl.push({ at: e.at, txt: `<b>${esc(name(e.by))}</b>${r.mode === 'versus' ? ' <span class="mute">(team ' + esc(e.team) + ')</span>' : ''} ${evText(r, e)}` });
+  tl.sort((a, b) => a.at - b.at);
+  return row + `<tr class="det"><td colspan="7"><div class="sm" style="margin-bottom:8px">${stats}<br><span class="mute">${r.msgs} chat message${r.msgs === 1 ? '' : 's'} · ${r.marks} marks on evidence</span></div><ul class="tl">${tl.map(x => `<li><time>${when(x.at)}</time><span>${x.txt}</span></li>`).join('')}</ul></td></tr>`;
+}
+
+async function load() {
+  try {
+    const res = await fetch('/admin/api', { cache: 'no-store', credentials: 'same-origin' });
+    if (res.status === 401) { location.href = '/admin'; return; }
+    D = await res.json();
+    $('#upd').textContent = 'Updated ' + tm.format(new Date());
+    const sx = scrollX, sy = scrollY, focus = document.activeElement && document.activeElement.id, pos = focus === 'q' ? $('#q').selectionStart : 0;
+    render();
+    scrollTo(sx, sy);
+    if (focus === 'q') { const el = $('#q'); el.focus(); el.setSelectionRange(pos, pos); }
+  } catch (e) { $('#upd').textContent = 'Could not reach the server'; }
+}
+document.addEventListener('click', e => {
+  const m = e.target.closest('[data-more]');
+  if (m) { if (m.dataset.more === 'rooms') showRooms += 25; else showLog += 60; return render(); }
+  const r = e.target.closest('tr.room');
+  if (r) { const c = r.dataset.room; open.has(c) ? open.delete(c) : open.add(c); render(); }
+});
+document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value.trim().toLowerCase(); const p = e.target.selectionStart; render(); const el = $('#q'); el.focus(); el.setSelectionRange(p, p); } });
+document.addEventListener('change', e => { if (e.target.id === 'fs') { fStatus = e.target.value; render(); } });
+$('#ref').onclick = load;
+load();
+setInterval(() => { if (!document.hidden) load(); }, 15000);
+</script>
+</body>
+</html>
