@@ -910,6 +910,7 @@ function accuseHTML() {
   const w = winner();
   if (ts.win) return `<div class="paper accuse done"><h2>${t('closed')}</h2><p>${t('namedCulprit', `<b>${ts.score}</b>`)}</p><button class="btn" data-act="show-end">${t('fullSol')}</button></div>`;
   if (w) return `<div class="paper accuse done"><h2>${esc(t('firstX', tn(w.team)))}</h2><p>${t('raceOver')}</p><button class="btn" data-act="show-end">${t('seeSol')}</button></div>`;
+  if (c.accuseAfter && !ts.done.has(c.accuseAfter)) return `<div class="paper accuse"><h2>${t('accWaitH')}</h2><p>${esc(t('accWait'))}</p></div>`;
   const round = ts.wrong, members = playersOf(T), need = Math.floor(members.length / 2) + 1;
   const mine = S.votes[T + '~' + S.me.id];
   const mv = mine && mine.round === round ? mine : {};
@@ -934,6 +935,7 @@ function accuseHTML() {
 function castVote(fd) {
   if (!canAct()) return; const T = viewT(), ts = TS(T);
   if (ts.lockedUntil > now()) return;
+  if (cs().accuseAfter && !ts.done.has(cs().accuseAfter)) return;
   const v = { team: T, pid: S.me.id, round: ts.wrong, c: fd.get('c'), m: fd.get('m'), w: fd.get('w'), e: fd.get('e'), at: now() };
   if (!v.c || !v.m || !v.w || !v.e) return toast(t('fillAll'));
   const id = T + '~' + S.me.id;
